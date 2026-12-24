@@ -550,30 +550,32 @@ function Wizard() {
             <div className="seg-sub">فروشگاه از همین دستگاه یا از طریق تونل SSH در دسترس خواهد بود.</div>
           )}
 
-          <div className="section-title" style={{ marginTop: 22 }}><IconServer size={17} /> حالت اجرا</div>
-          <div className="seg">
-            <button type="button" className={config.mode !== "dev" ? "on" : ""} onClick={() => setField("mode", "production")}>پروداکشن (پیشنهادی)</button>
-            <button type="button" className={config.mode === "dev" ? "on" : ""} onClick={() => setField("mode", "dev")}>توسعه (dev)</button>
-          </div>
-          <div className="seg-sub">{config.mode === "dev" ? "برای تست سریع‌تر و بدون ساخت کامل نسخهٔ نهایی." : "نسخهٔ نهایی و بهینه؛ فروشگاه و پنل ساخته و آمادهٔ اجرا می‌شوند."}</div>
+          {!info?.container ? <>
+            <div className="section-title" style={{ marginTop: 22 }}><IconServer size={17} /> حالت اجرا</div>
+            <div className="seg">
+              <button type="button" className={config.mode !== "dev" ? "on" : ""} onClick={() => setField("mode", "production")}>پروداکشن (پیشنهادی)</button>
+              <button type="button" className={config.mode === "dev" ? "on" : ""} onClick={() => setField("mode", "dev")}>توسعه (dev)</button>
+            </div>
+            <div className="seg-sub">{config.mode === "dev" ? "برای تست سریع‌تر و بدون ساخت کامل نسخهٔ نهایی." : "نسخهٔ نهایی و بهینه؛ فروشگاه و پنل ساخته و آمادهٔ اجرا می‌شوند."}</div>
+          </> : null}
 
           <details className="adv">
-            <summary><IconSettings size={16} /> تنظیمات پیشرفتهٔ دیتابیس و آدرس‌ها <IconChevron className="chev" size={16} /></summary>
+            <summary><IconSettings size={16} /> {info?.container ? "تنظیمات پیشرفتهٔ دیتابیس" : "تنظیمات پیشرفتهٔ دیتابیس و آدرس‌ها"} <IconChevron className="chev" size={16} /></summary>
             <div className="adv-body">
               <div className="seg-sub">معمولاً نیازی به تغییر این بخش نیست. اگر رمز کاربر دیتابیس خالی باشد، نصاب خودش یک رمز تصادفی امن می‌سازد.</div>
               <div className="form-grid">
-                <div className="seg-sub full">{useDomain ? "آدرس‌های زیر فقط برای تعیین پورت سرویس‌های داخلی‌اند." : "آدرس‌های سرویس‌ها و پورت‌ها"}</div>
-                  <>
-                    <Field label="آدرس فروشگاه (siteUrl)" error={shownErr("siteUrl")}>
-                      <input type="url" dir="ltr" value={config.siteUrl || ""} onChange={(e) => setField("siteUrl", e.target.value)} onBlur={() => touch("siteUrl")} />
-                    </Field>
-                    <Field label="آدرس API (backendUrl)" error={shownErr("backendUrl")}>
-                      <input type="url" dir="ltr" value={config.backendUrl || ""} onChange={(e) => setField("backendUrl", e.target.value)} onBlur={() => touch("backendUrl")} />
-                    </Field>
-                    <Field label="آدرس پنل مدیریت (adminUrl)" error={shownErr("adminUrl")} full>
-                      <input type="url" dir="ltr" value={config.adminUrl || ""} onChange={(e) => setField("adminUrl", e.target.value)} onBlur={() => touch("adminUrl")} />
-                    </Field>
-                  </>
+                {!info?.container ? <>
+                  <div className="seg-sub full">{useDomain ? "آدرس‌های زیر فقط برای تعیین پورت سرویس‌های داخلی‌اند." : "آدرس‌های سرویس‌ها و پورت‌ها"}</div>
+                  <Field label="آدرس فروشگاه (siteUrl)" error={shownErr("siteUrl")}>
+                    <input type="url" dir="ltr" value={config.siteUrl || ""} onChange={(e) => setField("siteUrl", e.target.value)} onBlur={() => touch("siteUrl")} />
+                  </Field>
+                  <Field label="آدرس API (backendUrl)" error={shownErr("backendUrl")}>
+                    <input type="url" dir="ltr" value={config.backendUrl || ""} onChange={(e) => setField("backendUrl", e.target.value)} onBlur={() => touch("backendUrl")} />
+                  </Field>
+                  <Field label="آدرس پنل مدیریت (adminUrl)" error={shownErr("adminUrl")} full>
+                    <input type="url" dir="ltr" value={config.adminUrl || ""} onChange={(e) => setField("adminUrl", e.target.value)} onBlur={() => touch("adminUrl")} />
+                  </Field>
+                </> : <p className="seg-sub full">آدرس‌ها و پورت‌های سرویس در Docker Compose تنظیم شده‌اند.</p>}
                 <Field label="نام دیتابیس">
                   <input type="text" dir="ltr" value={config.dbName || ""} onChange={(e) => setField("dbName", e.target.value)} />
                 </Field>

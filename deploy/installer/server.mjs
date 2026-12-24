@@ -190,6 +190,7 @@ const server = http.createServer(async (req, res) => {
       domain: preparation.state === "ready" ? domainSupport() : { available: false, https: false },
       preparation: preparationStatus(),
       allowDomainSetup,
+      container: process.env.ATICO_DOCKER === "1",
       managedDatabase: !!process.env.ATICO_PG_ADMIN_PASSWORD,
       sourceRoot: SOURCE_ROOT,
       seedAvailable: fs.existsSync(SEED_DB),
