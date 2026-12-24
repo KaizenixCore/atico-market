@@ -522,7 +522,7 @@ export async function install(cfgRaw, hooks = {}) {
     await step("domain", async () => {
       if (!cfg.domain) { emitLog(hooks, "No domain configured; skipping reverse proxy."); return { ok: true } }
       const asRoot = typeof process.getuid === "function" && process.getuid() === 0
-      const priv = (cmd, args, opts = {}) => run(asRoot ? cmd : "sudo", asRoot ? args : ["-n", ...args], { hooks, ...opts })
+      const priv = (cmd, args, opts = {}) => run(asRoot ? cmd : "sudo", asRoot ? args : ["-n", "--", cmd, ...args], { hooks, ...opts })
       const confName = `atico-market-${cfg.domain.replace(/[^a-z0-9.-]/gi, "_")}.conf`
       const confPath = `/etc/nginx/conf.d/${confName}`
       const proxyHeaders = [
