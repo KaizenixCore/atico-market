@@ -6,17 +6,25 @@ die() { printf '[atico] %s\n' "$*" >&2; exit 1; }
 
 bootstrap_user() {
   docker=0
-  if [[ "${1:-}" == --docker ]]; then docker=1; shift; fi
+  if [[ "${1:-}" == --docker ]]; then
+    docker=1
+    shift
+    command -v docker >/dev/null || die "برای نصب کانتینری ابتدا Docker Engine یا Docker Desktop را نصب کن."
+  fi
   repo=https://github.com/KaizenixCore/atico-market.git
   target="${ATICO_SOURCE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/atico-market/source}"
   if ! command -v git >/dev/null; then
     [[ "$(uname -s)" == Linux ]] || die "ابتدا ابزارهای خط فرمان macOS را با xcode-select --install نصب کن."
-    command -v sudo >/dev/null || die "ابتدا Git را با دسترسی مدیر سرور نصب کن."
-    if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get install -y git
-    elif command -v dnf >/dev/null; then sudo dnf install -y git
-    elif command -v yum >/dev/null; then sudo yum install -y git
-    elif command -v zypper >/dev/null; then sudo zypper --non-interactive install git
-    elif command -v pacman >/dev/null; then sudo pacman -S --needed --noconfirm git
+    admin=()
+    if (( EUID != 0 )); then
+      command -v sudo >/dev/null || die "ابتدا Git را با دسترسی مدیر سرور نصب کن."
+      admin=(sudo)
+    fi
+    if command -v apt-get >/dev/null; then "${admin[@]}" apt-get update && "${admin[@]}" apt-get install -y git
+    elif command -v dnf >/dev/null; then "${admin[@]}" dnf install -y git
+    elif command -v yum >/dev/null; then "${admin[@]}" yum install -y git
+    elif command -v zypper >/dev/null; then "${admin[@]}" zypper --non-interactive install git
+    elif command -v pacman >/dev/null; then "${admin[@]}" pacman -S --needed --noconfirm git
     else die "ابتدا Git را با مدیر بستهٔ سیستم نصب کن."
     fi
   fi

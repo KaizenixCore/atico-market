@@ -3,6 +3,7 @@ import { execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"
 
+const publicMode = process.env.ATICO_TEST_PUBLIC === "1"
 const origin = "http://127.0.0.1:8787"
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
 let token
@@ -47,7 +48,7 @@ async function verifyServices() {
 }
 
 await wizard(() => docker("compose", "logs", "--no-log-prefix", "shop"))
-await api("prepare", {})
+await api("prepare", { domain: publicMode })
 await until("PostgreSQL", async () => {
   const info = await api("prepare")
   if (info.state === "failed") throw new Error(info.log.join("\n"))
@@ -58,6 +59,7 @@ const { defaults } = await api("info")
 const adminEmail = "smoke@example.test"
 const adminPass = randomBytes(22).toString("hex")
 const config = { ...defaults, adminEmail, adminPass }
+if (publicMode) Object.assign(config, { domain: "atico.test", https: false })
 assert.equal((await api("check", config)).ok, true)
 await api("install", config)
 await until("production build and catalog verification", async () => {
@@ -84,35 +86,68 @@ assert.ok((await login.json()).token)
 docker("compose", "restart", "shop")
 await verifyServices()
 console.log("Service and database survived a restart")
+if (publicMode) {
+  await verifyDomain()
+}
 
-const preview = execFileSync("bash", ["docker.sh", "remove", "--plan"], { encoding: "utf8" })
-assert.match(preview, /atico_market/)
-await verifyServices()
-const removal = spawn("bash", ["docker.sh", "remove"], { stdio: ["ignore", "pipe", "pipe"] })
-let logs = ""
-for (const stream of [removal.stdout, removal.stderr]) stream.on("data", chunk => { logs += chunk })
-const removed = new Promise((resolve, reject) => {
-  removal.once("error", reject)
-  removal.once("exit", code => {
-    if (code === 0) resolve()
-    else reject(new Error("Removal stopped: " + logs.replace(/#[a-f0-9]{64}/g, "#[session]")))
-  })
-})
-removed.catch(() => {})
-try {
-  await wizard(() => logs)
-  const { plan } = await api("removal")
-  assert.equal(plan.dbName, "atico_market")
-  await api("removal", { confirmation: plan.confirmation })
-  await until("volume data cleanup", async () => {
-    const { result } = await api("removal")
-    if (result && !result.ok) throw new Error(result.error)
-    return result?.ok
-  })
-  await api("finish", {})
-  await removed
+async function verifyDomain() {
+  for (const route of ["/ir", "/health", "/atico-secure-2026/login"]) {
+    await until("public HTTP routing " + route, async () => {
+      try {
+        return (await fetch("http://127.0.0.1" + route, {
+          headers: { Host: "atico.test" }, signal: AbortSignal.timeout(5000),
+        })).ok
+      } catch { return false }
+    })
+  }
+}
+
+function verifyVolumesRemoved() {
   assert.equal(docker("volume", "ls", "-q", "--filter", "label=com.docker.compose.project=atico-market").trim(), "")
-  console.log("Browser removal and Docker volume cleanup completed")
-} finally {
-  if (removal.exitCode === null) removal.kill()
+}
+
+if (publicMode) {
+  const remove = ["docker.sh", "remove", "--public", "--cli", "--confirm"]
+  const rejected = spawn("bash", [...remove, "incorrect"], { stdio: "ignore" })
+  const invalidExit = await new Promise(resolve => rejected.once("exit", resolve))
+  assert.notEqual(invalidExit, 0)
+  assert.notEqual(docker("volume", "ls", "-q", "--filter", "label=com.docker.compose.project=atico-market").trim(), "")
+  execFileSync("bash", [...remove, "حذف atico_market"], { stdio: "inherit" })
+  verifyVolumesRemoved()
+  console.log("CLI confirmation, public proxy and volume cleanup passed")
+}
+
+
+if (!publicMode) {
+  const preview = execFileSync("bash", ["docker.sh", "remove", "--plan"], { encoding: "utf8" })
+  assert.match(preview, /atico_market/)
+  await verifyServices()
+  const removal = spawn("bash", ["docker.sh", "remove"], { stdio: ["ignore", "pipe", "pipe"] })
+  let logs = ""
+  for (const stream of [removal.stdout, removal.stderr]) stream.on("data", chunk => { logs += chunk })
+  const removed = new Promise((resolve, reject) => {
+    removal.once("error", reject)
+    removal.once("exit", code => {
+      if (code === 0) resolve()
+      else reject(new Error("Removal stopped: " + logs.replace(/#[a-f0-9]{64}/g, "#[session]")))
+    })
+  })
+  removed.catch(() => {})
+  try {
+    await wizard(() => logs)
+    const { plan } = await api("removal")
+    assert.equal(plan.dbName, "atico_market")
+    await api("removal", { confirmation: plan.confirmation })
+    await until("volume data cleanup", async () => {
+      const { result } = await api("removal")
+      if (result && !result.ok) throw new Error(result.error)
+      return result?.ok
+    })
+    await api("finish", {})
+    await removed
+    verifyVolumesRemoved()
+    console.log("Browser removal and Docker volume cleanup completed")
+  } finally {
+    if (removal.exitCode === null) removal.kill()
+  }
 }
