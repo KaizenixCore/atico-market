@@ -13,6 +13,7 @@ import { createServer } from "node:net"
 import crypto from "node:crypto"
 import { spawn, spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { MODULE_CATALOG_SQL } from "./module-catalog.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
@@ -311,6 +312,7 @@ export async function install(cfgRaw, hooks = {}) {
     })
 
     const ROOT = path.resolve(cfg.dir)
+    const installId = rndHex(12)
 
     // 5. npm install
     await step("npm-install", async () => {
@@ -347,7 +349,7 @@ export async function install(cfgRaw, hooks = {}) {
         const mig = await run("npx", ["medusa", "db:migrate"], { cwd: path.join(ROOT, "apps", "backend"), env: { DATABASE_URL: `postgres://${encodeURIComponent(cfg.dbUser)}:${encodeURIComponent(cfg.dbPass)}@${cfg.dbHost}:${cfg.dbPort}/${encodeURIComponent(cfg.dbName)}` } })
         if (mig.code !== 0) throw new Error("migrate failed: " + (mig.stderr || mig.stdout).slice(-500))
       }
-      const brandSql = `UPDATE site_setting SET site_title='${escSql(cfg.storeName)}', updated_at=now() WHERE deleted_at IS NULL; UPDATE store SET name='${escSql(cfg.storeName)}', updated_at=now() WHERE deleted_at IS NULL;`
+      const brandSql = MODULE_CATALOG_SQL + `UPDATE site_setting SET site_title='${escSql(cfg.storeName)}', updated_at=now() WHERE deleted_at IS NULL; UPDATE store SET name='${escSql(cfg.storeName)}', updated_at=now() WHERE deleted_at IS NULL;`
       const brand = await run("psql", psqlArgs(cfg, cfg.dbUser, cfg.dbPass, cfg.dbName, ["-1", "-v", "ON_ERROR_STOP=1"]), { env: { PGPASSWORD: cfg.dbPass }, input: brandSql })
       if (brand.code !== 0) throw new Error("ثبت نام فروشگاه ناموفق بود: " + (brand.stderr || brand.stdout).slice(-300))
       return { ok: true }
@@ -440,10 +442,12 @@ export async function install(cfgRaw, hooks = {}) {
       // state.json (no secrets)
       const state = {
         installedAt: new Date().toISOString(),
+        installId,
         mode: cfg.mode,
         dir: ROOT,
         dbName: cfg.dbName,
         dbUser: cfg.dbUser,
+        managedDatabase: !!process.env.ATICO_PG_ADMIN_PASSWORD,
         urls: { site: cfg.siteUrl, backend: cfg.backendUrl, admin: cfg.adminUrl },
         seed: cfg.seed,
         domain: cfg.domain || null,
@@ -520,7 +524,7 @@ export async function install(cfgRaw, hooks = {}) {
         "proxy_set_header Upgrade $http_upgrade;",
         'proxy_set_header Connection "upgrade";',
       ].join("\n        ")
-      const conf = `# Managed by Atico Market installer\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ${cfg.domain};\n    client_max_body_size 100m;\n\n    location = /atico-secure-2026 { return 301 /atico-secure-2026/; }\n    location /atico-secure-2026/ {\n        proxy_pass http://127.0.0.1:${cfg.adminPort};\n        ${proxyHeaders}\n    }\n    location ~ ^/(store|admin|auth|payment|torob_api|static|uploads)/ {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location = /health {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location / {\n        proxy_pass http://127.0.0.1:${cfg.storefrontPort};\n        ${proxyHeaders}\n    }\n}\n`
+      const conf = `# Managed by Atico Market installer\n# Installation: ${installId}\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ${cfg.domain};\n    client_max_body_size 100m;\n\n    location = /atico-secure-2026 { return 301 /atico-secure-2026/; }\n    location /atico-secure-2026/ {\n        proxy_pass http://127.0.0.1:${cfg.adminPort};\n        ${proxyHeaders}\n    }\n    location ~ ^/(store|admin|auth|payment|torob_api|static|uploads)/ {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location = /health {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location / {\n        proxy_pass http://127.0.0.1:${cfg.storefrontPort};\n        ${proxyHeaders}\n    }\n}\n`
       // Create a new config exclusively, keeping any existing virtual host intact.
       const cp = await priv("/bin/sh", ["-c", 'umask 022; set -C; cat > "$1"', "atico-nginx", confPath], { input: conf })
       if (cp.code !== 0) throw new Error("نوشتن تنظیمات وب‌سرور ناموفق بود: " + (cp.stderr || cp.stdout).slice(-300))
@@ -538,7 +542,7 @@ export async function install(cfgRaw, hooks = {}) {
       }
       emitLog(hooks, `reverse proxy configured for ${cfg.domain}`)
       if (cfg.https) {
-        const cb = await priv(binPath("certbot"), ["--nginx", "-d", cfg.domain, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", cfg.domain])
+        const cb = await priv(binPath("certbot"), ["--nginx", "-d", cfg.domain, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", `atico-market-${installId}`])
         if (cb.code !== 0) throw new Error("گرفتن گواهی HTTPS ناموفق بود. مطمئن شو دامنه به IP همین سرور وصل است و پورت ۸۰ باز است؛ یا گزینهٔ HTTPS را خاموش کن. " + (cb.stderr || cb.stdout).slice(-300))
         emitLog(hooks, `HTTPS certificate installed for ${cfg.domain}`)
       }

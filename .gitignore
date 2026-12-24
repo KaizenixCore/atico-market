@@ -103,3 +103,6 @@ deploy/installer/install.log
 
 !/deploy/installer/assets/
 !/deploy/installer/assets/**
+
+!/deploy/installer/removal.html
+!/deploy/installer/removal.js

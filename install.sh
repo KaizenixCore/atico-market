@@ -17,15 +17,17 @@ as_root() {
 }
 
 prerequisites=0
+repair=0
 web_prepare=0
 local_only=0
 for arg in "$@"; do
   case "$arg" in
     --prerequisites) prerequisites=1 ;;
+    --repair-modules) repair=1 ;;
     --prepare-web) web_prepare=1 ;;
     --local) local_only=1 ;;
     --no-browser) export ATICO_NO_BROWSER=1 ;;
-    --help|-h) log "bash install.sh [--local] [--no-browser] [--prerequisites]"; exit 0 ;;
+    --help|-h) log "bash install.sh [--local] [--no-browser] [--prerequisites] [--repair-modules]"; exit 0 ;;
     *) die "گزینهٔ ناشناخته: $arg" ;;
   esac
 done
@@ -132,6 +134,9 @@ if ! node_ok || ! has npm; then
 fi
 hash -r
 node_ok && has npm || die "Node.js 20.9+ و npm لازم‌اند. نسخه‌ای که در PATH قرار دارد را بررسی کن."
+if (( repair )); then
+  exec node deploy/installer/maintenance.mjs repair
+fi
 
 if (( ! prerequisites && ! web_prepare )); then
   export ATICO_WEB_SETUP=1 ATICO_WEB_LOCAL="$local_only" ATICO_SETUP_SUDO=0

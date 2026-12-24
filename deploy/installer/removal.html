@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f5ef">
+<title>پاک‌سازی فروشگاه آتیکو مارکت</title>
+<link rel="icon" href="/assets/favicon.png">
+<style>
+@font-face{font-family:Vazirmatn;src:url("/assets/Vazirmatn-Variable.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light;--text:#252b22;--muted:#576153;--surface:#fffefa;--border:#dedfd3;--green:#355a36;--red:#a12e29}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f5ef;color:var(--text);font:15px/1.85 Vazirmatn,Tahoma,sans-serif}
+[hidden]{display:none!important}
+.shell{max-width:1000px;margin:auto;padding:0 24px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:84px;font-weight:800}
+.brand{display:flex;align-items:center;gap:10px}
+.brand img{width:64px;padding:5px;background:white;border:1px solid var(--border);border-radius:11px}
+a{color:var(--green)}
+.hero{display:flex;align-items:center;gap:22px;border-radius:22px;background:#e8eddf;padding:28px 34px;margin-bottom:16px}
+.hero-icon{display:grid;place-items:center;flex:none;width:62px;height:62px;border:1px solid #c8d3be;background:#f6f8ef;color:var(--green);border-radius:16px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,4vw,36px);line-height:1.45}
+h2{font-size:20px;margin-bottom:8px}
+.hero p,.muted{color:var(--muted)}
+main{display:grid;grid-template-columns:1.12fr .88fr;gap:16px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:22px;min-width:0}
+.items{margin:0;padding:0;list-style:none}
+.items li{padding:9px 0;border-bottom:1px solid var(--border)}
+.items li:last-child{border-bottom:0}
+.item-label{display:block;font-weight:750}
+code{display:inline-block;font:13px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;direction:ltr}
+.notice{color:#762321;background:#fff0eb;border:1px solid #f0c7bd;border-radius:11px;padding:10px 12px;margin:12px 0}
+label{display:block;font-weight:700;margin-bottom:6px}
+input{display:block;width:100%;border:1px solid #b7bdad;background:#fdfdf8;border-radius:10px;padding:10px 12px;font:inherit;color:inherit}
+button{border:0;border-radius:10px;font:750 14px/1.5 Vazirmatn,Tahoma,sans-serif;padding:11px 16px;cursor:pointer;background:var(--green);color:white;margin-top:12px}
+button.danger{background:var(--red)}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+#progress{grid-column:1/-1}
+#steps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+#steps li{background:#f0f2e9;border:1px solid var(--border);border-radius:10px;padding:9px 12px}
+#steps li.failed{background:#fff0eb;border-color:#f0c7bd}
+#steps li.running{border-color:var(--green)}
+.status{font-size:13px;color:var(--muted)}
+.detail{display:block;font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap}
+.success{color:var(--green);font-weight:800}
+@media(max-width:680px){.shell{padding-inline:13px}.hero{padding:18px;gap:13px}.hero-icon{width:45px;height:45px}.hero-icon svg{width:22px}.card{padding:16px}main,#steps{grid-template-columns:1fr}header{min-height:65px;font-size:13px}}
+</style>
+<script src="/removal.js" defer></script>
+</head>
+<body>
+<div class="shell">
+<header><div class="brand"><img src="/assets/logo.webp" alt=""> آتیکو مارکت</div><a href="https://github.com/KaizenixCore/atico-market/blob/main/INSTALL.fa.md" target="_blank" rel="noreferrer">راهنمای پاک‌سازی</a></header>
+<section class="hero">
+<div class="hero-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></div>
+<div><h1>پاک‌سازی فروشگاه از سرور</h1><p id="subtitle">داریم نصب فعال را بررسی می‌کنیم.</p></div>
+</section>
+<main>
+<section class="card" id="inventory" hidden><h2>موارد پاک‌سازی</h2><ul class="items" id="items"></ul><p class="muted">بسته‌های سیستم و منابع مشترک حفظ می‌شوند.</p></section>
+<form class="card" id="form" hidden>
+<h2>تأیید حذف دائمی</h2>
+<p class="notice">محصولات، سفارش‌ها، مشتریان و فایل‌های این نصب حذف می‌شوند. اگر به آن‌ها نیاز داری، پیش از ادامه پشتیبان بگیر.</p>
+<label for="confirmation" id="confirmation-label"></label>
+<input id="confirmation" autocomplete="off" spellcheck="false" required>
+<button class="danger" id="submit" disabled>شروع پاک‌سازی</button>
+</form>
+<section class="card" id="progress" hidden aria-labelledby="progress-title">
+<h2 id="progress-title">گزارش پاک‌سازی</h2><ul class="items" id="steps"></ul>
+<p id="result" role="status"></p><button id="finish" type="button" hidden>پایان و بستن پاک‌کننده</button>
+</section>
+</main>
+<p id="error" class="notice" role="alert" hidden></p>
+</div>
+</body>
+</html>

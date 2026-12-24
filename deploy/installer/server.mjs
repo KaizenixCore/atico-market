@@ -12,12 +12,13 @@
  *   GET  /api/progress -> {steps, log, result, running}
  */
 import { randomBytes } from "node:crypto"
-import { spawn, spawnSync } from "node:child_process"
+import { fork, spawn, spawnSync } from "node:child_process"
 import http from "node:http"
 import { createInterface } from "node:readline"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { findInstallation, removalPlan, REMOVAL_STEPS } from "./maintenance.mjs"
 import { availableServiceUrls, domainSupport, preflight, testDb, install, DEFAULTS, SOURCE_ROOT, SEED_DB } from "./engine.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -28,6 +29,14 @@ if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("WIZ
 const session = randomBytes(32).toString("hex")
 let job = null // { running, steps, logLines, result, startedAt }
 let logBuffer = []
+const removalMode = process.env.ATICO_REMOVE_MODE === "1"
+const installation = removalMode ? findInstallation(process.env.ATICO_REMOVE_DIR) : null
+const removePlan = removalMode ? removalPlan(installation) : null
+const removalAssets = removalMode ? new Map(
+  ["removal.html", "removal.js", "assets/Vazirmatn-Variable.woff2", "assets/logo.webp", "assets/favicon.png"]
+    .map(name => [name, fs.readFileSync(path.join(HERE, name))])
+) : null
+let removal = { running: false, steps: {}, result: null }
 const webSetup = process.env.ATICO_WEB_SETUP === "1"
 const allowDomainSetup = webSetup && process.env.ATICO_WEB_LOCAL !== "1" && process.env.ATICO_SETUP_SUDO === "1"
 let preparation = { state: webSetup ? "idle" : "ready", log: [] }
@@ -114,6 +123,44 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("X-Frame-Options", "DENY")
   res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
   if (url.pathname.startsWith("/api/") && req.headers["x-atico-session"] !== session) return json(res,403,{ok:false,error:"لینک کامل ترمینال را باز کنید"})
+  if (removalMode) {
+    if (req.method === "GET" && url.pathname === "/api/removal") {
+      return json(res, 200, { plan: removePlan, labels: REMOVAL_STEPS, ...removal })
+    }
+    if (req.method === "POST" && url.pathname === "/api/removal") {
+      let body
+      try { body = await readBody(req) } catch { return json(res, 400, { ok: false, error: "درخواست نامعتبر است." }) }
+      if (body?.confirmation !== removePlan.confirmation) return json(res, 400, { ok: false, error: "عبارت تأیید درست نیست." })
+      if (removal.running || removal.result?.ok) return json(res, 409, { ok: false, error: "پاک‌سازی در حال اجراست یا پایان یافته است." })
+      removal = { running: true, steps: {}, result: null }
+      const worker = fork(path.join(HERE, "maintenance.mjs"), ["worker", installation.root], {
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
+      })
+      worker.on("message", message => {
+        if (message.result) removal.result = message.result
+        else if (Object.hasOwn(REMOVAL_STEPS, message.key)) removal.steps[message.key] = { status: message.status, detail: message.detail }
+      })
+      worker.once("error", () => { removal.result = { ok: false, error: "اجرای فرایند پاک‌سازی ممکن نشد." } })
+      worker.once("close", () => {
+        removal.result ||= { ok: false, error: "فرایند پاک‌سازی پیش از پایان متوقف شد." }
+        removal.running = false
+      })
+      worker.send({ confirmation: body.confirmation })
+      return json(res, 202, { ok: true })
+    }
+    if (req.method === "POST" && url.pathname === "/api/finish") {
+      if (removal.running || !removal.result?.ok) return json(res, 409, { ok: false, error: "پاک‌سازی هنوز کامل نشده است." })
+      res.once("finish", () => server.close())
+      return json(res, 200, { ok: true })
+    }
+    const key = url.pathname === "/" ? "removal.html" : url.pathname.slice(1)
+    if (req.method === "GET" && removalAssets.has(key)) {
+      const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".webp": "image/webp", ".png": "image/png" }
+      res.writeHead(200, { "Content-Type": types[path.extname(key)], "Cache-Control": "no-store" })
+      return res.end(removalAssets.get(key))
+    }
+    return json(res, 404, { ok: false, error: "صفحه پیدا نشد." })
+  }
   if (req.method === "GET" && url.pathname.startsWith("/assets/")) {
     const name = url.pathname.slice("/assets/".length)
     const types = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2" }
@@ -262,7 +309,7 @@ server.on("listening", () => {
   if (process.env.SSH_CONNECTION || process.env.SSH_TTY || process.env.SSH_CLIENT) {
     console.log(`[installer] در رایانهٔ خودت تونل بزن: ssh -N -L ${PORT}:127.0.0.1:${PORT} USER@SERVER`)
   }
-  if (process.env.ATICO_SETUP_SUDO === "1" || process.env.ATICO_DOMAIN_ENABLED === "1") {
+  if (removePlan?.config || removePlan?.certificate || process.env.ATICO_SETUP_SUDO === "1" || process.env.ATICO_DOMAIN_ENABLED === "1") {
     setInterval(() => spawnSync("sudo", ["-n", "-v"], { stdio: "ignore", timeout: 3000 }), 60_000).unref()
   }
   openBrowser(url)
