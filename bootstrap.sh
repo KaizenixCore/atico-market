@@ -41,8 +41,14 @@ bootstrap_user() {
   fi
   if [[ "$(git -C "$target" config --local --bool --get atico.sparseBootstrap || true)" == true ]] &&
      [[ "$(git -C "$target" config --bool --get core.sparseCheckout || true)" == true ]]; then
-    # Older Git versions default to pattern mode, which excludes install.sh.
-    git -C "$target" sparse-checkout set --cone deploy/installer
+    # Git 2.34 treats `set --cone` as a path. Configure the mode via init.
+    if ! git -C "$target" sparse-checkout init --cone ||
+       ! git -C "$target" sparse-checkout set deploy/installer ||
+       [[ ! -r "$target/install.sh" || ! -r "$target/deploy/installer/server.mjs" ]]; then
+      printf '%s\n' '[atico] دریافت کامل فایل‌های فروشگاه برای بازیابی نصاب...' >&2
+      GIT_TERMINAL_PROMPT=0 git -C "$target" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=90 sparse-checkout disable \
+        || die "بازیابی کلون کامل نشد. اتصال به GitHub را بررسی کن و دوباره اجرا کن."
+    fi
   fi
   [[ -r "$target/install.sh" && -r "$target/deploy/installer/server.mjs" ]] \
     || die "فایل‌های راه‌اندازی نصاب در $target ناقص هستند. خروجی Git را بررسی کن."
