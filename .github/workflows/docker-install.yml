@@ -39,6 +39,13 @@ jobs:
             echo "::error::$error"
             exit 1
           fi
-      - run: node deploy/installer/docker-smoke.mjs
+      - run: |
+          if ! node deploy/installer/docker-smoke.mjs > "$RUNNER_TEMP/atico-test.log" 2>&1; then
+            cat "$RUNNER_TEMP/atico-test.log"
+            error=$(tail -n 25 "$RUNNER_TEMP/atico-test.log" | paste -sd ' ' -)
+            echo "::error::$error"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/atico-test.log"
       - if: always()
         run: docker compose down --volumes --rmi local
