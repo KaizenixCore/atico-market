@@ -41,8 +41,11 @@ bootstrap_user() {
   fi
   if [[ "$(git -C "$target" config --local --bool --get atico.sparseBootstrap || true)" == true ]] &&
      [[ "$(git -C "$target" config --bool --get core.sparseCheckout || true)" == true ]]; then
-    git -C "$target" sparse-checkout set deploy/installer
+    # Older Git versions default to pattern mode, which excludes install.sh.
+    git -C "$target" sparse-checkout set --cone deploy/installer
   fi
+  [[ -r "$target/install.sh" && -r "$target/deploy/installer/server.mjs" ]] \
+    || die "فایل‌های راه‌اندازی نصاب در $target ناقص هستند. خروجی Git را بررسی کن."
   exec bash "$target/install.sh" "$@"
 }
 
