@@ -45,11 +45,24 @@ case "$action" in
       ''|--cli) ;;
       *) die "روش اجرا: bash docker.sh remove [--plan | --cli]" ;;
     esac
-    "${compose[@]}" run --rm --no-deps shop remove --plan
-    "${compose[@]}" stop shop
+    plan=$("${compose[@]}" run --rm --no-deps -T shop remove --plan)
+    printf '%s\n' "$plan"
     if [[ "${1:-}" == --cli ]]; then
-      "${compose[@]}" run --rm --no-deps shop remove "$@"
+      expected=$(awk -F '"' '$2 == "confirmation" { print $4 }' <<< "$plan")
+      [[ -n "$expected" ]] || die "عبارت تأیید پاک‌سازی پیدا نشد."
+      if (( $# == 1 )); then
+        [[ -t 0 ]] || die "برای اجرای غیرتعاملی از --confirm استفاده کن."
+        read -r -p "برای حذف دائمی «$expected» را وارد کن: " confirmation
+      elif (( $# == 3 )) && [[ "$2" == --confirm ]]; then
+        confirmation="$3"
+      else
+        die "روش اجرا: bash docker.sh remove --cli [--confirm PHRASE]"
+      fi
+      [[ "$confirmation" == "$expected" ]] || die "عبارت تأیید درست نیست."
+      "${compose[@]}" stop shop
+      "${compose[@]}" run --rm --no-deps -T shop remove --cli --confirm "$confirmation"
     else
+      "${compose[@]}" stop shop
       "${compose[@]}" run --rm --no-deps --service-ports shop remove | show_wizard
     fi
     "${compose[@]}" down --volumes --rmi local

@@ -111,6 +111,7 @@ if (publicMode) {
   const rejected = spawn("bash", [...remove, "incorrect"], { stdio: "ignore" })
   const invalidExit = await new Promise(resolve => rejected.once("exit", resolve))
   assert.notEqual(invalidExit, 0)
+  await verifyServices()
   assert.notEqual(docker("volume", "ls", "-q", "--filter", "label=com.docker.compose.project=atico-market").trim(), "")
   execFileSync("bash", [...remove, "حذف atico_market"], { stdio: "inherit" })
   verifyVolumesRemoved()
