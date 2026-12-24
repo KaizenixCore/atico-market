@@ -14,10 +14,11 @@
 import { randomBytes } from "node:crypto"
 import { spawn, spawnSync } from "node:child_process"
 import http from "node:http"
+import { createInterface } from "node:readline"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { domainSupport, preflight, testDb, install, DEFAULTS, SOURCE_ROOT, SEED_DB } from "./engine.mjs"
+import { availableServiceUrls, domainSupport, preflight, testDb, install, DEFAULTS, SOURCE_ROOT, SEED_DB } from "./engine.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const HOST = "127.0.0.1"
@@ -31,8 +32,23 @@ const webSetup = process.env.ATICO_WEB_SETUP === "1"
 const allowDomainSetup = webSetup && process.env.ATICO_WEB_LOCAL !== "1" && process.env.ATICO_SETUP_SUDO === "1"
 let preparation = { state: webSetup ? "idle" : "ready", log: [] }
 
+function preparationStatus() {
+  if (preparation.state !== "running" || preparation.phase !== "download") return preparation
+  const packDir = path.join(SOURCE_ROOT, ".git", "objects", "pack")
+  let bytes = 0
+  try {
+    for (const entry of fs.readdirSync(packDir)) {
+      if (entry.startsWith("tmp_pack_")) {
+        try { bytes += fs.statSync(path.join(packDir, entry)).size } catch {}
+      }
+    }
+  } catch {}
+  preparation.downloadedBytes = Math.max(preparation.downloadedBytes || 0, bytes)
+  return preparation
+}
+
 function prepareSystem(withDomain) {
-  preparation = { state: "running", log: [] }
+  preparation = { state: "running", phase: "system", downloadedBytes: 0, startedAt: Date.now(), log: [] }
   const task = preparation
   const script = path.join(SOURCE_ROOT, "install.sh")
   const args = [script, "--prepare-web", ...(withDomain ? [] : ["--local"])]
@@ -40,9 +56,14 @@ function prepareSystem(withDomain) {
   let settings = ""
   child.stdio[3].setEncoding("utf8").on("data", chunk => { settings += chunk })
   for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding("utf8").on("data", chunk => {
-      task.log.push(...chunk.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").split(/[\r\n]+/).filter(Boolean))
-      if (task.log.length > 200) task.log.splice(0, task.log.length - 200)
+    createInterface({ input: stream, terminal: false }).on("line", line => {
+      if (line === "[atico:phase] download" || line === "[atico:phase] system") {
+        task.phase = line.split(" ").at(-1)
+        return
+      }
+      if (!line.trim()) return
+      task.log.push(line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, ""))
+      if (task.log.length > 200) task.log.shift()
     })
   }
   child.once("error", () => { task.state = "failed" })
@@ -118,9 +139,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/api/info") {
     return json(res, 200, {
-      defaults: { ...DEFAULTS, seed: fs.existsSync(SEED_DB) },
+      defaults: { ...DEFAULTS, ...await availableServiceUrls(), seed: fs.existsSync(SEED_DB) },
       domain: preparation.state === "ready" ? domainSupport() : { available: false, https: false },
-      preparation,
+      preparation: preparationStatus(),
       allowDomainSetup,
       managedDatabase: !!process.env.ATICO_PG_ADMIN_PASSWORD,
       sourceRoot: SOURCE_ROOT,
@@ -128,7 +149,7 @@ const server = http.createServer(async (req, res) => {
     })
   }
 
-  if (req.method === "GET" && url.pathname === "/api/prepare") return json(res, 200, preparation)
+  if (req.method === "GET" && url.pathname === "/api/prepare") return json(res, 200, preparationStatus())
 
   if (req.method === "POST" && url.pathname === "/api/prepare") {
     let body

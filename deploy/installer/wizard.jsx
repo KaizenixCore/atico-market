@@ -233,6 +233,7 @@ function Wizard() {
   const [closed, setClosed] = useState(false)
   const [preparation, setPreparation] = useState({ state: "idle", log: [] })
   const logRef = useRef(null)
+  const prepareLogRef = useRef(null)
 
   useEffect(() => {
     if (location.hash.length > 1) {
@@ -278,6 +279,7 @@ function Wizard() {
           return
         }
         setPreparation(next)
+        setMsg(null)
         if (next.state === "failed") return
       } catch (e) {
         if (!alive) return
@@ -352,6 +354,10 @@ function Wizard() {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
   }, [job.log])
 
+  useEffect(() => {
+    if (prepareLogRef.current) prepareLogRef.current.scrollTop = prepareLogRef.current.scrollHeight
+  }, [preparation.log])
+
   async function runPreflight(cfg) {
     setPreflight({ state: "loading", errors: [] })
     try {
@@ -421,6 +427,10 @@ function Wizard() {
   const runningStep = (job.steps || []).find((s) => s.status === "running")
   const failed = job.result && !job.result.ok
   const C = 2 * Math.PI * 64
+  const downloading = preparation.state === "running" && preparation.phase === "download"
+  const setupSeconds = preparation.startedAt ? Math.max(0, Math.round((Date.now() - preparation.startedAt) / 1000)) : 0
+  const installSeconds = job.startedAt ? Math.max(0, Math.round((Date.now() - job.startedAt) / 1000)) : 0
+  const downloadedMB = (Number(preparation.downloadedBytes || 0) / (1024 * 1024)).toLocaleString("fa-IR", { maximumFractionDigits: 1 })
 
   let stepperIndex = screen === "prepare" ? 0 : 1
   if (screen === "review") stepperIndex = 2
@@ -452,14 +462,17 @@ function Wizard() {
           <div className={"check-panel " + (preparation.state === "failed" ? "err" : "loading")} role="status">
             <span className="ic-wrap">{preparation.state === "failed" ? <IconX /> : <span className="spinner" />}</span>
             <div>
-              <b>{preparation.state === "failed" ? "آماده‌سازی کامل نشد" : "در حال آماده‌سازی وابستگی‌ها"}</b>
-              {preparation.state === "failed" ? msg?.text || preparation.log.at(-1) || "گزارش آماده‌سازی را بررسی کن." : "این مرحله بسته به بسته‌های نصب‌شده و سرعت اتصال زمان می‌برد."}
+              <b>{preparation.state === "failed" ? "آماده‌سازی کامل نشد" : downloading ? "در حال دریافت فایل‌های فروشگاه از GitHub" : "در حال آماده‌سازی وابستگی‌ها"}</b>
+              {preparation.state === "failed" ? msg?.text || preparation.log.at(-1) || "گزارش آماده‌سازی را بررسی کن."
+                : downloading ? `${downloadedMB} مگابایت دریافت شده • ${fa(setupSeconds)} ثانیه گذشته`
+                : preparation.log.at(-1)?.replace(/^\[atico\] /, "") || "در حال شروع کار…"}
+              {msg && preparation.state !== "failed" ? <div>{msg.text}</div> : null}
             </div>
           </div>
           {preparation.log.length ? (
             <details className="toggle-log" open={preparation.state === "failed"}>
               <summary><IconTerminal size={17} /> گزارش آماده‌سازی <IconChevron className="chev" size={16} /></summary>
-              <pre className="log">{preparation.log.join("\n")}</pre>
+              <pre className="log" ref={prepareLogRef}>{preparation.log.join("\n")}</pre>
             </details>
           ) : null}
           {preparation.state === "failed" ? (
@@ -654,7 +667,7 @@ function Wizard() {
               <p>
                 {failed
                   ? translateError(job.result.error || "یکی از مراحل با خطا متوقف شد.")
-                  : `مرحلهٔ ${fa(Math.min(STEPS.length, doneCount + 1))} از ${fa(STEPS.length)} • ${runningStep ? (STEPS.find((s) => s.key === runningStep.name)?.label || runningStep.name) : "در حال آماده‌سازی"}`}
+                  : `مرحلهٔ ${fa(Math.min(STEPS.length, doneCount + 1))} از ${fa(STEPS.length)} • ${runningStep ? (STEPS.find((s) => s.key === runningStep.name)?.label || runningStep.name) : "در حال آماده‌سازی"} • ${fa(installSeconds)} ثانیه گذشته`}
               </p>
               <div className="bar"><i style={{ width: pct + "%" }} /></div>
             </div>
@@ -676,7 +689,7 @@ function Wizard() {
           </ul>
 
           {(job.log?.length > 0 || job.running) ? (
-            <details className="toggle-log">
+            <details className="toggle-log" open={failed || undefined}>
               <summary><IconTerminal size={15} /> گزارش فنی نصب <IconChevron className="chev" size={16} /></summary>
               <pre className="log" ref={logRef}>{(job.log || []).slice(-200).map(translateError).join("\n")}</pre>
             </details>

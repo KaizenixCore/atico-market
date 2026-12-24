@@ -9,6 +9,7 @@ import { gunzipSync } from "node:zlib"
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
+import { createServer } from "node:net"
 import crypto from "node:crypto"
 import { spawn, spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
@@ -171,6 +172,37 @@ export function domainSupport() {
   return { available: true, https: plugins.status === 0 && /^\* nginx\b/m.test(plugins.stdout || "") }
 }
 
+function probePort(port) {
+  return new Promise(resolve => {
+    const probe = createServer()
+    probe.once("error", () => resolve(null))
+    probe.listen(port, "127.0.0.1", () => {
+      const bound = probe.address().port
+      probe.close(() => resolve(bound))
+    })
+  })
+}
+
+export async function availableServiceUrls() {
+  const urls = {}
+  const selected = new Set()
+  for (const key of ["siteUrl", "backendUrl", "adminUrl"]) {
+    const url = new URL(DEFAULTS[key])
+    const preferred = Number(url.port)
+    let port
+    for (let candidate = preferred; candidate < preferred + 40; candidate += 1) {
+      if (selected.has(candidate) || !(await probePort(candidate))) continue
+      port = candidate
+      break
+    }
+    port ||= await probePort(0) || preferred
+    selected.add(port)
+    url.port = String(port)
+    urls[key] = url.href.replace(/\/$/, "")
+  }
+  return urls
+}
+
 export async function preflight(cfgRaw) {
   const cfg = normalizeConfig(cfgRaw)
   const errors = []
@@ -198,17 +230,11 @@ export async function preflight(cfgRaw) {
   if (target === SOURCE_ROOT && ["apps/backend/.env", "apps/admin/.env", "apps/storefront/.env.local"].some(f => fs.existsSync(path.join(target, f)))) {
     errors.push("این نسخه تنظیمات فعال دارد. نصب را از یک کپی تازه اجرا کنید.")
   }
-  const net = await import("node:net")
   const ports = [cfg.backendPort, cfg.storefrontPort, cfg.adminPort]
   if (ports.some(port => port < 1024)) errors.push("پورت سرویس‌ها باید ۱۰۲۴ یا بالاتر باشد")
   if (new Set(ports).size !== 3) errors.push("سه سرویس باید پورت متفاوت داشته باشند")
   for (const port of ports) {
-    const free = await new Promise(resolve => {
-      const probe = net.createServer()
-      probe.once("error", () => resolve(false))
-      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)))
-    })
-    if (!free) errors.push(`پورت ${port} در حال استفاده است`)
+    if (!(await probePort(port))) errors.push(`پورت ${port} در حال استفاده است`)
   }
   // source root
   if (!fs.existsSync(path.join(SOURCE_ROOT, "package.json"))) errors.push(`Source root missing: ${SOURCE_ROOT}`)
@@ -288,7 +314,7 @@ export async function install(cfgRaw, hooks = {}) {
 
     // 5. npm install
     await step("npm-install", async () => {
-      const r = await run("npm", ["ci", "--include=dev", "--prefer-offline", "--no-audit", "--no-fund"], { cwd: ROOT, hooks })
+      const r = await run("npm", ["ci", "--include=dev", "--prefer-offline", "--replace-registry-host=never", "--fetch-timeout=90000", "--fetch-retries=1", "--no-audit", "--no-fund"], { cwd: ROOT, hooks })
       if (r.code !== 0) throw new Error("npm install failed")
       const core = await run("npm", ["run","build","-w","@atico/content-core"], { cwd: ROOT, hooks })
       if (core.code !== 0) throw new Error("content-core build failed")

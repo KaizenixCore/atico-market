@@ -151,10 +151,13 @@ fi
 
 if (( web_prepare )) && [[ "$(git config --local --bool --get atico.sparseBootstrap 2>/dev/null || true)" == true ]] &&
    [[ "$(git config --bool --get core.sparseCheckout || true)" == true ]]; then
+  printf '[atico:phase] download\n'
   log "دریافت فایل‌های فروشگاه از GitHub..."
-  git sparse-checkout disable || die "دریافت فایل‌های فروشگاه کامل نشد. اتصال به GitHub را بررسی کن و دوباره تلاش کن."
+  GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=90 sparse-checkout disable \
+    || die "دریافت فایل‌های فروشگاه کامل نشد. اگر اتصال کند یا قطع شده، دوباره تلاش کن."
 fi
 
+printf '[atico:phase] system\n'
 log "بررسی ابزارهای سیستم و PostgreSQL..."
 packages=()
 for program in git curl python3 make g++; do
