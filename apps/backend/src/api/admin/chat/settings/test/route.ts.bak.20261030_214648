@@ -1,0 +1,85 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { Agent as HttpsAgent } from "https"
+
+/** POST /admin/chat/settings/test — تست اتصال به AI (دکمهٔ تست پنل AI). */
+
+/* агент keepAlive یک‌باره (singleton): هر دو Route تست و ai-responder از آن استفاده می‌کنند. */
+const TEST_AGENT = new HttpsAgent({ keepAlive: true, maxSockets: 10, timeout: 15000 })
+
+export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
+  const start = Date.now()
+  try {
+    const { model, baseUrl, systemPrompt } = (req.body as any) || {}
+
+    const aiBaseUrl = baseUrl || process.env.AI_BASE_URL || "https://api.avalai.ir/v1"
+    const aiModel = model || process.env.AI_MODEL || "gpt-4o-mini"
+    const aiKey = process.env.AI_API_KEY
+
+    if (!aiKey) {
+      res.status(200).json({
+        ok: false,
+        message: "کلید API سرور پیکربندی نشده است.",
+        latency_ms: Date.now() - start,
+        model: aiModel,
+      })
+      return
+    }
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    let resp: Response
+    try {
+      resp = await fetch(`${aiBaseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${aiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: aiModel,
+          max_tokens: 1,
+          temperature: 0,
+          messages: [
+            { role: "system", content: systemPrompt || "فقط پاسخ دهید: OK" },
+            { role: "user", content: "ping" },
+          ],
+        }),
+        signal: controller.signal,
+        // @ts-ignore — Node fetch accepts `agent` option
+        agent: TEST_AGENT,
+      })
+    } finally {
+      clearTimeout(timeout)
+    }
+
+    const latency_ms = Date.now() - start
+    if (!resp.ok) {
+      const body = await resp.text().catch(() => "")
+      res.status(200).json({
+        ok: false,
+        message: `خطای AI (${resp.status}): ${body.slice(0, 200)}`,
+        latency_ms,
+        model: aiModel,
+      })
+      return
+    }
+    const data = await resp.json().catch(() => ({}))
+    const content = String(data.choices?.[0]?.message?.content ?? "")
+    res.status(200).json({
+      ok: true,
+      message: "اتصال برقرار شد.",
+      latency_ms,
+      model: aiModel,
+      preview: content.slice(0, 100),
+    })
+  } catch (error: any) {
+    const latency_ms = Date.now() - start
+    const msg = error instanceof Error ? error.message : String(error)
+    res.status(200).json({
+      ok: false,
+      message: /abort/i.test(msg) || /timeout/i.test(msg) ? "تایم‌اوت در اتصال به AI." : `خطا: ${msg}`,
+      latency_ms,
+      model: (req.body as any)?.model || process.env.AI_MODEL || "gpt-4o-mini",
+    })
+  }
+}

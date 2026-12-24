@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <!-- G61-S4c-B2d-A — relative href: the panel is served under the secret base
+         path (/atico-secure-2026/), where nginx rewrites the prefix and proxies
+         to `vite preview`; an absolute /favicon.svg hit nginx `location /`
+         (return 404) — that was the reported 404. -->
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <title>آتیکو مارکت | پنل مدیریت</title>
+    <!-- G61-S4c-B2d-A — Google-Fonts <link> REMOVED: the panel CSP
+         (style-src 'self') blocked it, so no Vazirmatn face ever loaded.
+         The font is now self-hosted (public/fonts/vazirmatn + @font-face in
+         src/index.css). Do not re-add external font links. -->
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

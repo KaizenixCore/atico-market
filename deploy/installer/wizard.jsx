@@ -1,0 +1,615 @@
+import React, { useEffect, useRef, useState } from "react"
+import { createRoot } from "react-dom/client"
+
+const STEPS = [
+  { key: "preflight", label: "بررسی سیستم", hint: "پیش‌نیازها و پورت‌ها" },
+  { key: "copy-source", label: "آماده‌سازی فایل‌ها", hint: "کپی سورس" },
+  { key: "npm-install", label: "نصب وابستگی‌ها", hint: "npm install" },
+  { key: "database", label: "بازیابی کاتالوگ دمو", hint: "PostgreSQL" },
+  { key: "env", label: "تنظیمات فروشگاه", hint: "فایل‌های محیط" },
+  { key: "build-backend", label: "ساخت بک‌اند", hint: "Medusa build" },
+  { key: "build-storefront", label: "ساخت فروشگاه", hint: "Next.js build" },
+  { key: "build-admin", label: "ساخت پنل مدیریت", hint: "Vite build" },
+  { key: "admin-user", label: "ساخت حساب مدیر", hint: "ورود به پنل" },
+  { key: "start-services", label: "راه‌اندازی سرویس‌ها", hint: "127.0.0.1" },
+  { key: "domain", label: "راه‌اندازی دامنه", hint: "وب‌سرور و HTTPS" },
+  { key: "verify", label: "بررسی نهایی", hint: "سلامت سرویس‌ها" },
+]
+const STATUS_FA = { pending: "در انتظار", running: "در حال اجرا", done: "انجام شد", failed: "خطا" }
+
+const Svg = ({ children, size = 18, className, strokeWidth = 1.8 }) => (
+  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+)
+const IconBag = (p) => <Svg {...p}><path d="M6 8h12l1 12H5L6 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></Svg>
+const IconBolt = (p) => <Svg {...p}><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></Svg>
+const IconDb = (p) => <Svg {...p}><ellipse cx="12" cy="5" rx="7" ry="3" /><path d="M5 5v6c0 1.7 3.1 3 7 3s7-1.3 7-3V5" /><path d="M5 11v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></Svg>
+const IconStore = (p) => <Svg {...p}><path d="M4 9 5.5 4h13L20 9" /><path d="M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0" /><path d="M5 11v9h14v-9" /><path d="M9 20v-5h6v5" /></Svg>
+const IconShield = (p) => <Svg {...p}><path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></Svg>
+const IconGlobe = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c2.8 2.5 4.2 5.5 4.2 9s-1.4 6.5-4.2 9c-2.8-2.5-4.2-5.5-4.2-9S9.2 5.5 12 3Z" /></Svg>
+const IconServer = (p) => <Svg {...p}><rect x="4" y="4" width="16" height="7" rx="2" /><rect x="4" y="13" width="16" height="7" rx="2" /><path d="M8 7.5h.01M8 16.5h.01" /></Svg>
+const IconCheck = (p) => <Svg {...p} strokeWidth={2.4}><path d="m5 12.5 4.5 4.5L19 7.5" /></Svg>
+const IconX = (p) => <Svg {...p} strokeWidth={2.4}><path d="M6 6l12 12M18 6 6 18" /></Svg>
+const IconArrowLeft = (p) => <Svg {...p}><path d="M19 12H5" /><path d="m11 6-6 6 6 6" /></Svg>
+const IconChevron = (p) => <Svg {...p}><path d="m6 9 6 6 6-6" /></Svg>
+const IconMail = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></Svg>
+const IconLock = (p) => <Svg {...p}><rect x="5" y="10" width="14" height="10" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></Svg>
+const IconEye = (p) => <Svg {...p}><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" /></Svg>
+const IconEyeOff = (p) => <Svg {...p}><path d="M4 4l16 16" /><path d="M9.9 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4" /><path d="M6.5 6.8C3.6 8.7 2 12 2 12s3.5 7 10 7c1.4 0 2.7-.3 3.9-.8" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></Svg>
+const IconSettings = (p) => <Svg {...p}><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.5 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.4-1a7 7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.5-2-1.5c.1-.3.1-.7.1-1Z" /></Svg>
+const IconLink = (p) => <Svg {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Svg>
+const IconExternal = (p) => <Svg {...p}><path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></Svg>
+const IconRefresh = (p) => <Svg {...p}><path d="M20 11a8 8 0 0 0-14.7-4L4 9" /><path d="M4 4v5h5" /><path d="M4 13a8 8 0 0 0 14.7 4L20 15" /><path d="M20 20v-5h-5" /></Svg>
+const IconTerminal = (p) => <Svg {...p}><path d="m5 7 5 5-5 5" /><path d="M12 17h7" /></Svg>
+
+function sessionToken() {
+  try { return sessionStorage.getItem("atico-installer") || "" } catch { return "" }
+}
+
+const ERR_FA = [
+  [/Node\.js >=20 required.*/i, "نسخهٔ Node.js باید ۲۰ یا جدیدتر باشد"],
+  [/npm not found/i, "npm روی سیستم نصب نیست"],
+  [/psql not found/i, "PostgreSQL (psql) روی سیستم نصب نیست"],
+  [/pg_dump not found/i, "ابزار pg_dump روی سیستم نصب نیست"],
+  [/Not enough free disk space.*/i, "فضای خالی دیسک کافی نیست (حداقل ۲ گیگابایت لازم است)"],
+  [/Source root missing.*/i, "پوشهٔ سورس پروژه پیدا نشد"],
+  [/Seed DB dump missing.*/i, "فایل دمو (demo.sql.gz) پیدا نشد"],
+  [/nginx not found/i, "وب‌سرور nginx نصب نیست"],
+  [/certbot not found/i, "ابزار certbot برای HTTPS نصب نیست"],
+]
+function translateError(text) {
+  const s = String(text || "")
+  for (const [re, fa] of ERR_FA) if (re.test(s)) return fa
+  return s
+}
+
+async function apiRaw(endpoint, body) {
+  let response
+  try {
+    response = await fetch("/api/" + endpoint, {
+      method: body !== undefined ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", "X-Atico-Session": sessionToken() },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new Error("ارتباط با نصاب برقرار نشد. صفحه را دوباره باز کن.")
+  }
+  let data = {}
+  try { data = await response.json() } catch {}
+  if (!response.ok) {
+    if (response.status === 403) throw new Error("نشست نصاب معتبر نیست. لینک کامل را از ترمینال باز کن.")
+    return { ok: false, data }
+  }
+  return { ok: data.ok !== false, data }
+}
+async function api(endpoint, body) {
+  const r = await apiRaw(endpoint, body)
+  if (!r.ok) {
+    const list = Array.isArray(r.data?.errors) ? r.data.errors.map(translateError).join(" • ") : ""
+    throw new Error(r.data?.error ? translateError(r.data.error) : list || "درخواست انجام نشد")
+  }
+  return r.data
+}
+
+function passwordScore(p = "") {
+  if (!p) return 0
+  let s = 0
+  if (p.length >= 14) s += 1; else if (p.length >= 10) s += 0.5
+  if (p.length >= 18) s += 1
+  if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s += 1
+  if (/\d/.test(p)) s += 1
+  if (/[^A-Za-z0-9]/.test(p)) s += 1
+  return Math.max(0, Math.min(4, Math.round(s)))
+}
+const SCORE_META = [
+  { label: "خیلی ضعیف", color: "#f87171", w: "10%" },
+  { label: "ضعیف", color: "#fb923c", w: "32%" },
+  { label: "متوسط", color: "#fbbf24", w: "56%" },
+  { label: "خوب", color: "#4ade80", w: "80%" },
+  { label: "قوی", color: "#34d399", w: "100%" },
+]
+
+const fa = (n) => Number(n).toLocaleString("fa-IR")
+const cleanDomain = (v) => String(v || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+const isValidHost = (h) => /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(h) || /^(\d{1,3}\.){3}\d{1,3}$/.test(h)
+const siteUrlOf = (c) => {
+  const d = cleanDomain(c.domain)
+  if (d) return `${c.https ? "https" : "http"}://${d}`
+  return String(c.siteUrl || "").replace(/\/+$/, "")
+}
+const adminUrlOf = (c) => {
+  const d = cleanDomain(c.domain)
+  if (d) return `${c.https ? "https" : "http"}://${d}/atico-secure-2026`
+  return String(c.adminUrl || "").replace(/\/+$/, "")
+}
+
+function validateCfg(c) {
+  const e = {}
+  const name = String(c.storeName || "").trim()
+  if (name.length < 2 || name.length > 80) e.storeName = "نام فروشگاه را بین ۲ تا ۸۰ نویسه وارد کن"
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(c.adminEmail || ""))) e.adminEmail = "یک ایمیل معتبر وارد کن"
+  const pw = String(c.adminPass || "")
+  if (pw.length < 14) e.adminPass = "رمز باید حداقل ۱۴ نویسه باشد"
+  else if (pw.length > 128) e.adminPass = "رمز نباید بیشتر از ۱۲۸ نویسه باشد"
+  const d = cleanDomain(c.domain)
+  if (c.domain && c.domain.length > 0 && !isValidHost(d)) e.domain = "دامنه معتبر وارد کن؛ مثلاً arman.atico.com"
+  if (!d) {
+    for (const [k, label] of [["siteUrl", "آدرس فروشگاه"], ["backendUrl", "آدرس API"], ["adminUrl", "آدرس پنل"]]) {
+      if (!/^https?:\/\/[^\s\\$#]+$/i.test(String(c[k] || ""))) e[k] = `${label} باید با http:// یا https:// شروع شود`
+    }
+  }
+  return e
+}
+
+function Field({ label, icon, error, eye, full, children }) {
+  return (
+    <div className={"field" + (full ? " full" : "")}>
+      <label>{label}</label>
+      <div className={"input-wrap" + (icon ? " has-icon" : "") + (eye ? " has-eye" : "")}>
+        {icon}
+        {children}
+      </div>
+      {error ? <span className="err">{error}</span> : null}
+    </div>
+  )
+}
+
+function Stepper({ index }) {
+  const items = ["تنظیمات", "بررسی و نصب", "نصب"]
+  return (
+    <nav className="glass stepper" aria-label="مراحل نصب">
+      {items.map((label, i) => (
+        <div key={label} className={"stp" + (i === index ? " active" : "") + (i < index ? " done" : "")}>
+          <span className="num">{i < index ? <IconCheck size={13} /> : fa(i + 1)}</span>
+          <span className="stp-label">{label}</span>
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+function Welcome({ info, onStart }) {
+  const seed = info?.seedAvailable !== false
+  return (
+    <section className="glass hero" key="welcome">
+      <span className="eyebrow"><IconBag size={15} /> فروشگاه‌ساز آتیکو مارکت • نصب خودکار</span>
+      <h1 className="title">فروشگاه آتیکو مارکت را<br />روی سرور خودت نصب کن</h1>
+      <p className="lead">
+        این نصاب، فروشگاه‌ساز <b>آتیکو مارکت</b> را در چند دقیقه روی سرور لینوکسی نصب می‌کند:
+        پیش‌نیازها را خودکار نصب می‌کند، دیتابیس و دموی کامل محصولات و تصاویر را می‌سازد، دامنه و HTTPS را تنظیم می‌کند
+        و فروشگاه و پنل مدیریت فارسی را اجرا می‌کند. فقط نام فروشگاه، ایمیل مدیر، رمز و دامنه را وارد کن.
+      </p>
+      <div className="features">
+        <div className="feat"><div className="feat-ic"><IconBolt size={20} /></div><b>نصب خودکار پیش‌نیازها</b><span>سیستم‌عامل لینوکس را تشخیص می‌دهد و Node.js، PostgreSQL و وب‌سرور را خودش نصب می‌کند.</span></div>
+        <div className="feat"><div className="feat-ic"><IconGlobe size={20} /></div><b>روی دامنهٔ خودت</b><span>دامنه یا زیردامنه‌ات را بده؛ وب‌سرور و گواهی HTTPS خودکار تنظیم می‌شود.</span></div>
+        <div className="feat"><div className="feat-ic"><IconStore size={20} /></div><b>دموی کامل فروشگاه</b><span>محصولات، تصاویر، دسته‌بندی‌ها، صفحات و مطالب آماده بازیابی می‌شوند.</span></div>
+        <div className="feat"><div className="feat-ic"><IconShield size={20} /></div><b>پنل مدیریت فارسی</b><span>با ایمیل و رمزی که خودت انتخاب می‌کنی وارد پنل شو؛ همه‌چیز روی سرور خودت است.</span></div>
+      </div>
+      <div className="cta-row">
+        <button type="button" className="btn btn-primary btn-lg" onClick={onStart}>شروع نصب <IconArrowLeft size={18} /></button>
+      </div>
+      <div className="tech-row" aria-hidden="true">
+        <span className="tech"><i /> Node.js</span>
+        <span className="tech"><i /> PostgreSQL</span>
+        <span className="tech"><i /> Next.js</span>
+        <span className="tech"><i /> nginx + HTTPS</span>
+      </div>
+      <p className="hint">حدود ۵ دقیقه • بدون تنظیم دستی • {seed ? "دموی کامل محصولات و تصاویر همراه است" : "فایل دمو پیدا نشد؛ فروشگاه خالی نصب می‌شود"}</p>
+    </section>
+  )
+}
+
+function Wizard() {
+  const [info, setInfo] = useState(null)
+  const [config, setConfig] = useState(null)
+  const [screen, setScreen] = useState("welcome")
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [preflight, setPreflight] = useState(null)
+  const [job, setJob] = useState({ steps: [], running: false, result: null, log: [] })
+  const [touched, setTouched] = useState({})
+  const [attempted, setAttempted] = useState(false)
+  const [showPass, setShowPass] = useState(false)
+  const logRef = useRef(null)
+
+  useEffect(() => {
+    if (location.hash.length > 1) {
+      sessionStorage.setItem("atico-installer", location.hash.slice(1))
+      history.replaceState(null, "", location.pathname)
+    }
+    let alive = true
+    Promise.all([api("info"), api("progress")])
+      .then(([inf, cur]) => {
+        if (!alive) return
+        setInfo(inf)
+        setConfig({ domain: "", https: false, storeName: "آتیکو مارکت", ...(inf.defaults || {}) })
+        const j = cur || { steps: [], running: false, result: null, log: [] }
+        setJob(j)
+        if (j.result?.ok) setScreen("done")
+        else if (j.running || (j.steps && j.steps.length)) setScreen("progress")
+      })
+      .catch((e) => setMsg({ type: "err", text: e.message }))
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    if (!job.running) return
+    let alive = true, timer
+    const poll = async () => {
+      try {
+        const next = await api("progress")
+        if (!alive) return
+        setJob(next)
+        if (next.result?.ok) setScreen("done")
+      } catch (e) {
+        if (alive) setMsg({ type: "err", text: e.message })
+      } finally {
+        if (alive) timer = setTimeout(poll, 1200)
+      }
+    }
+    poll()
+    return () => { alive = false; clearTimeout(timer) }
+  }, [job.running])
+
+  useEffect(() => {
+    if (screen === "review" && config) runPreflight(config)
+  }, [screen])
+
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
+  }, [job.log])
+
+  async function runPreflight(cfg) {
+    setPreflight({ state: "loading", errors: [] })
+    try {
+      const r = await apiRaw("check", cfg)
+      setPreflight({ state: r.ok ? "ok" : "err", errors: r.data?.errors || [r.data?.error || "بررسی ناموفق بود"] })
+      return r
+    } catch (e) {
+      setPreflight({ state: "err", errors: [e.message] })
+      return { ok: false }
+    }
+  }
+
+  function setField(key, value) {
+    setConfig((c) => ({ ...c, [key]: value }))
+  }
+
+  function goReview() {
+    const errs = validateCfg(config)
+    setAttempted(true)
+    if (Object.keys(errs).length) {
+      setMsg({ type: "err", text: "لطفاً خطاهای فرم را برطرف کن." })
+      return
+    }
+    setMsg(null)
+    setPreflight(null)
+    setScreen("review")
+  }
+
+  async function startInstall() {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const chk = await apiRaw("check", config)
+      if (!chk.ok) {
+        setPreflight({ state: "err", errors: chk.data?.errors || [chk.data?.error || "بررسی سیستم ناموفق بود"] })
+        return
+      }
+      const td = await apiRaw("test-db", config)
+      if (!td.ok) {
+        setMsg({ type: "err", text: translateError(td.data?.error || "اتصال به دیتابیس برقرار نشد") })
+        return
+      }
+      const start = await apiRaw("install", config)
+      if (!start.ok) {
+        setMsg({ type: "err", text: translateError(start.data?.error || "شروع نصب ناموفق بود") })
+        return
+      }
+      setJob({ running: true, steps: [], result: null, log: [] })
+      setScreen("progress")
+    } catch (e) {
+      setMsg({ type: "err", text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const errs = config ? validateCfg(config) : {}
+  const shownErr = (key) => (attempted || touched[key] ? errs[key] : undefined)
+  const touch = (key) => setTouched((t) => ({ ...t, [key]: true }))
+
+  const stepMap = Object.fromEntries((job.steps || []).map((s) => [s.name, s]))
+  const doneCount = (job.steps || []).filter((s) => s.status === "done").length
+  const pct = job.result?.ok ? 100 : Math.min(99, Math.round((doneCount * 100) / STEPS.length))
+  const runningStep = (job.steps || []).find((s) => s.status === "running")
+  const failed = job.result && !job.result.ok
+  const C = 2 * Math.PI * 64
+
+  let stepperIndex = 0
+  if (screen === "review") stepperIndex = 1
+  if (screen === "progress" || screen === "done") stepperIndex = 2
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-logo"><img src="/assets/logo.webp" alt="آتیکو مارکت" /></div>
+          <div>
+            <div className="brand-name">فروشگاه‌ساز آتیکو مارکت</div>
+            <div className="brand-sub">نصب‌کنندهٔ فروشگاه</div>
+          </div>
+        </div>
+        <div className="tops">
+          <span className="pill"><span className="dot" /> روی سرور خودت</span>
+          <span className="pill"><IconGlobe size={13} /> نسخهٔ فارسی</span>
+        </div>
+      </header>
+
+      {screen !== "welcome" ? <Stepper index={stepperIndex} /> : null}
+
+      {screen === "welcome" ? <Welcome info={info} onStart={() => { setScreen("config"); window.scrollTo({ top: 0, behavior: "smooth" }) }} /> : null}
+
+      {screen === "config" && config ? (
+        <section className="glass card" key="config">
+          <div className="step-head">
+            <h2>مشخصات فروشگاه و حساب مدیر</h2>
+            <p>این اطلاعات را یک‌بار وارد کن؛ نصاب بقیهٔ کارها را خودش انجام می‌دهد.</p>
+          </div>
+
+          <div className="section-title"><IconStore size={17} /> نام فروشگاه</div>
+          <div className="form-grid">
+            <Field label="نام فروشگاه" icon={<IconStore className="ic" />} error={shownErr("storeName")} full>
+              <input type="text" placeholder="مثلاً آتیکو مارکت" value={config.storeName || ""}
+                onChange={(e) => setField("storeName", e.target.value)} onBlur={() => touch("storeName")} />
+            </Field>
+          </div>
+
+          <div className="section-title" style={{ marginTop: 22 }}><IconLock size={17} /> حساب مدیر فروشگاه</div>
+          <div className="form-grid">
+            <Field label="ایمیل مدیر (نام کاربری ورود به پنل)" icon={<IconMail className="ic" />} error={shownErr("adminEmail")}>
+              <input type="email" dir="ltr" placeholder="admin@example.com" value={config.adminEmail || ""}
+                onChange={(e) => setField("adminEmail", e.target.value)} onBlur={() => touch("adminEmail")} />
+            </Field>
+            <Field label="رمز مدیر (حداقل ۱۴ نویسه)" icon={<IconLock className="ic" />} eye error={shownErr("adminPass")}>
+              <input type={showPass ? "text" : "password"} dir="ltr" autoComplete="new-password" placeholder="یک رمز قوی انتخاب کن"
+                value={config.adminPass || ""} onChange={(e) => setField("adminPass", e.target.value)} onBlur={() => touch("adminPass")} />
+              <button type="button" className="eye-btn" aria-label="نمایش رمز" onClick={() => setShowPass((v) => !v)}>
+                {showPass ? <IconEyeOff size={17} /> : <IconEye size={17} />}
+              </button>
+            </Field>
+            <div className="field full">
+              {(() => {
+                const pw = config.adminPass || ""
+                const sc = SCORE_META[passwordScore(pw)]
+                return (
+                  <div className="strength">
+                    <div className="bar"><i style={{ width: pw ? sc.w : "0%", background: sc.color }} /></div>
+                    <span className="lbl" style={{ color: pw ? sc.color : "var(--muted)" }}>{pw ? sc.label : "حداقل ۱۴ نویسه"}</span>
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
+
+          <div className="section-title" style={{ marginTop: 22 }}><IconGlobe size={17} /> آدرس فروشگاه</div>
+          <div className="seg" role="tablist" aria-label="آدرس فروشگاه">
+            <button type="button" className={cleanDomain(config.domain) ? "on" : ""} onClick={() => setConfig((c) => ({ ...c, domain: cleanDomain(c.domain) || "arman.atico.com", https: true }))}>دامنهٔ اختصاصی</button>
+            <button type="button" className={!cleanDomain(config.domain) ? "on" : ""} onClick={() => setField("domain", "")}>فقط روی همین سرور (127.0.0.1)</button>
+          </div>
+          {cleanDomain(config.domain) ? (
+            <div className="form-grid" style={{ marginTop: 14 }}>
+              <Field label="دامنه یا زیردامنه (مثلاً arman.atico.com)" icon={<IconGlobe className="ic" />} error={shownErr("domain")} full>
+                <input type="text" dir="ltr" placeholder="arman.atico.com" value={config.domain || ""}
+                  onChange={(e) => setField("domain", cleanDomain(e.target.value))} onBlur={() => touch("domain")} />
+              </Field>
+              <label className="check-line">
+                <input type="checkbox" checked={!!config.https} onChange={(e) => setField("https", e.target.checked)} />
+                <span>فعال‌سازی HTTPS رایگان با Let's Encrypt (پیشنهادی)</span>
+              </label>
+              <div className="seg-sub">
+                فروشگاه روی <b dir="ltr">{siteUrlOf(config)}</b> بالا می‌آید و پنل مدیریت روی <b dir="ltr">{adminUrlOf(config)}</b> خواهد بود.
+                <br />پیش از نصب مطمئن شو رکورد DNS دامنه به IP همین سرور اشاره می‌کند. برای تنظیم وب‌سرور، نصاب از دسترسی sudo استفاده می‌کند.
+              </div>
+            </div>
+          ) : (
+            <div className="seg-sub">فروشگاه فقط از روی همین سرور (یا با تونل SSH) قابل دسترسی خواهد بود. هر وقت خواستی می‌توانی بعداً دامنه را روی وب‌سرور تنظیم کنی.</div>
+          )}
+
+          <div className="section-title" style={{ marginTop: 22 }}><IconServer size={17} /> حالت اجرا</div>
+          <div className="seg">
+            <button type="button" className={config.mode !== "dev" ? "on" : ""} onClick={() => setField("mode", "production")}>پروداکشن (پیشنهادی)</button>
+            <button type="button" className={config.mode === "dev" ? "on" : ""} onClick={() => setField("mode", "dev")}>توسعه (dev)</button>
+          </div>
+          <div className="seg-sub">{config.mode === "dev" ? "برای تست سریع‌تر و بدون ساخت کامل نسخهٔ نهایی." : "نسخهٔ نهایی و بهینه؛ فروشگاه و پنل ساخته و آمادهٔ اجرا می‌شوند."}</div>
+
+          <details className="adv">
+            <summary><IconSettings size={16} /> تنظیمات پیشرفتهٔ دیتابیس و آدرس‌ها <IconChevron className="chev" size={16} /></summary>
+            <div className="adv-body">
+              <div className="seg-sub">معمولاً نیازی به تغییر این بخش نیست. اگر رمز کاربر دیتابیس خالی باشد، نصاب خودش یک رمز تصادفی امن می‌سازد.</div>
+              <div className="form-grid">
+                {!cleanDomain(config.domain) ? (
+                  <>
+                    <Field label="آدرس فروشگاه (siteUrl)" error={shownErr("siteUrl")}>
+                      <input type="url" dir="ltr" value={config.siteUrl || ""} onChange={(e) => setField("siteUrl", e.target.value)} onBlur={() => touch("siteUrl")} />
+                    </Field>
+                    <Field label="آدرس API (backendUrl)" error={shownErr("backendUrl")}>
+                      <input type="url" dir="ltr" value={config.backendUrl || ""} onChange={(e) => setField("backendUrl", e.target.value)} onBlur={() => touch("backendUrl")} />
+                    </Field>
+                    <Field label="آدرس پنل مدیریت (adminUrl)" error={shownErr("adminUrl")} full>
+                      <input type="url" dir="ltr" value={config.adminUrl || ""} onChange={(e) => setField("adminUrl", e.target.value)} onBlur={() => touch("adminUrl")} />
+                    </Field>
+                  </>
+                ) : null}
+                <Field label="نام دیتابیس">
+                  <input type="text" dir="ltr" value={config.dbName || ""} onChange={(e) => setField("dbName", e.target.value)} />
+                </Field>
+                <Field label="کاربر دیتابیس">
+                  <input type="text" dir="ltr" value={config.dbUser || ""} onChange={(e) => setField("dbUser", e.target.value)} />
+                </Field>
+                <Field label="میزبان PostgreSQL">
+                  <input type="text" dir="ltr" value={config.dbHost || ""} onChange={(e) => setField("dbHost", e.target.value)} />
+                </Field>
+                <Field label="پورت PostgreSQL">
+                  <input type="number" dir="ltr" value={config.dbPort ?? ""} onChange={(e) => setField("dbPort", e.target.value)} />
+                </Field>
+                <Field label="کاربر مدیریت PostgreSQL">
+                  <input type="text" dir="ltr" value={config.dbSuperUser || ""} onChange={(e) => setField("dbSuperUser", e.target.value)} />
+                </Field>
+                <Field label="رمز PostgreSQL (در نصب دستی)">
+                  <input type="password" dir="ltr" value={config.dbSuperPass || ""} onChange={(e) => setField("dbSuperPass", e.target.value)} />
+                </Field>
+              </div>
+            </div>
+          </details>
+
+          {msg ? <div className={"alert " + msg.type} role="status">{msg.text}</div> : null}
+
+          <div className="row">
+            <button type="button" className="btn btn-ghost" onClick={() => { setMsg(null); setScreen("welcome") }}>بازگشت</button>
+            <div className="spacer" />
+            <button type="button" className="btn btn-primary" onClick={goReview}>ادامه: بررسی و نصب <IconArrowLeft size={18} /></button>
+          </div>
+        </section>
+      ) : null}
+
+      {screen === "review" && config ? (
+        <section className="glass card" key="review">
+          <div className="step-head">
+            <h2>بررسی نهایی و شروع نصب</h2>
+            <p>یک بار دیگر تنظیمات را ببین. سیستم را بررسی می‌کنیم و بعد نصب کامل شروع می‌شود.</p>
+          </div>
+
+          <div className="summary">
+            <div className="sum-item"><small>نام فروشگاه</small><b>{config.storeName}</b></div>
+            <div className="sum-item"><small>ایمیل مدیر (ورود به پنل)</small><b className="ltr">{config.adminEmail}</b></div>
+            <div className="sum-item"><small>آدرس فروشگاه</small><b className="ltr">{siteUrlOf(config)}</b></div>
+            <div className="sum-item"><small>آدرس پنل مدیریت</small><b className="ltr">{adminUrlOf(config)}</b></div>
+            <div className="sum-item"><small>حالت اجرا</small><b>{config.mode === "dev" ? "توسعه (dev)" : "پروداکشن (پیشنهادی)"}</b></div>
+            <div className="sum-item"><small>کاتالوگ دمو</small><b>{config.seed !== false ? "فعال — محصولات و تصاویر بازیابی می‌شوند" : "غیرفعال"}</b></div>
+          </div>
+
+          {!preflight || preflight.state === "loading" ? (
+            <div className="check-panel loading"><span className="ic-wrap"><span className="spinner" /></span><div><b>در حال بررسی سیستم…</b>پیش‌نیازها، پورت‌ها و امکان تنظیم دامنه بررسی می‌شوند.</div></div>
+          ) : null}
+          {preflight?.state === "ok" ? (
+            <div className="check-panel ok"><span className="ic-wrap"><IconCheck size={20} /></span><div><b>سیستم آماده است</b>همهٔ پیش‌نیازها و پورت‌ها درست هستند. می‌توانی نصب را شروع کنی.</div></div>
+          ) : null}
+          {preflight?.state === "err" ? (
+            <div className="check-panel err"><span className="ic-wrap"><IconX size={20} /></span><div><b>این سرور برای نصب آماده نیست</b><ul>{preflight.errors.map((x, i) => <li key={i}>{translateError(x)}</li>)}</ul><span style={{ display: "block", marginTop: 6 }}>موارد بالا را برطرف کن یا از «تغییر تنظیمات» پورت‌ها و گزینه‌ها را عوض کن، بعد دوباره بررسی کن.</span></div></div>
+          ) : null}
+
+          {msg ? <div className={"alert " + msg.type} role="status">{msg.text}</div> : null}
+
+          <div className="row">
+            <button type="button" className="btn btn-ghost" onClick={() => { setMsg(null); setScreen("config") }}>تغییر تنظیمات</button>
+            <button type="button" className="btn btn-ghost" onClick={() => runPreflight(config)} disabled={preflight?.state === "loading" || busy}>
+              <IconRefresh size={16} /> بررسی دوباره
+            </button>
+            <div className="spacer" />
+            <button type="button" className="btn btn-primary" onClick={startInstall} disabled={busy || preflight?.state !== "ok"}>
+              {busy ? <><span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} /> در حال آماده‌سازی…</> : <>شروع نصب <IconArrowLeft size={18} /></>}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {screen === "progress" ? (
+        <section className="glass card" key="progress">
+          <div className="progress-top">
+            <div className="ring-wrap">
+              <svg viewBox="0 0 152 152">
+                <circle className="ring-bg" cx="76" cy="76" r="64" fill="none" strokeWidth="10" />
+                <circle className="ring-fg" cx="76" cy="76" r="64" fill="none" strokeWidth="10" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
+              </svg>
+              <div className="ring-center">
+                <span className="ring-num">{fa(pct)}٪</span>
+                <span className="ring-lbl">پیشرفت نصب</span>
+              </div>
+            </div>
+            <div className="progress-info">
+              <h2>{failed ? "نصب متوقف شد" : "در حال نصب فروشگاه…"}</h2>
+              <p>
+                {failed
+                  ? translateError(job.result.error || "یکی از مراحل با خطا متوقف شد.")
+                  : `مرحلهٔ ${fa(Math.min(STEPS.length, doneCount + 1))} از ${fa(STEPS.length)} • ${runningStep ? (STEPS.find((s) => s.key === runningStep.name)?.label || runningStep.name) : "در حال آماده‌سازی"}`}
+              </p>
+              <div className="bar"><i style={{ width: pct + "%" }} /></div>
+            </div>
+          </div>
+
+          <ul className="step-list">
+            {STEPS.map((s, i) => {
+              const st = stepMap[s.key]?.status || "pending"
+              return (
+                <li key={s.key} className={st} style={{ animationDelay: (i * 25) + "ms" }}>
+                  <span className="st-ic">
+                    {st === "done" ? <IconCheck size={13} /> : st === "failed" ? <IconX size={13} /> : st === "running" ? <span className="spinner" style={{ width: 13, height: 13, borderWidth: 2 }} /> : <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor", display: "block" }} />}
+                  </span>
+                  <span className="nm">{s.label}<span className="st-txt" style={{ display: "block" }}>{s.hint}</span></span>
+                  <span className="st-txt">{STATUS_FA[st]}</span>
+                </li>
+              )
+            })}
+          </ul>
+
+          {(job.log?.length > 0 || job.running) ? (
+            <details className="toggle-log">
+              <summary><IconTerminal size={15} /> گزارش فنی نصب <IconChevron className="chev" size={16} /></summary>
+              <pre className="log" ref={logRef}>{(job.log || []).slice(-200).map(translateError).join("\n")}</pre>
+            </details>
+          ) : null}
+
+          {failed ? (
+            <div className="row">
+              <div className="spacer" />
+              <button type="button" className="btn btn-primary" onClick={() => { setJob({ running: false, steps: [], result: null, log: [] }); setMsg(null); setPreflight(null); setScreen("review") }}>
+                بازگشت و تلاش دوباره
+              </button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {screen === "done" && job.result?.ok ? (
+        <section className="glass card" key="done">
+          <div className="success-anim">
+            <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </div>
+          <h2 className="done-title">نصب با موفقیت کامل شد</h2>
+          <p className="done-sub">فروشگاه <b>{config?.storeName || "آتیکو مارکت"}</b> با محصولات، تصاویر و صفحات دمو آماده است. حالا می‌توانی فروشگاه و پنل مدیریت را باز کنی.</p>
+          {(() => {
+            const urls = job.result.urls || {}
+            const site = String(urls.site || siteUrlOf(config || {})).replace(/\/+$/, "")
+            const admin = String(urls.admin || adminUrlOf(config || {})).replace(/\/+$/, "")
+            const api = String(urls.backend || site).replace(/\/+$/, "")
+            return (
+              <>
+                <div className="links-row">
+                  <a className="link-card" href={site + "/ir"} target="_blank" rel="noreferrer">
+                    <small>فروشگاه آنلاین</small><b>باز کردن فروشگاه <IconExternal size={14} /></b><span className="u">{site}/ir</span>
+                  </a>
+                  <a className="link-card" href={admin} target="_blank" rel="noreferrer">
+                    <small>پنل مدیریت</small><b>ورود به پنل مدیریت <IconExternal size={14} /></b><span className="u">{admin}</span>
+                  </a>
+                  <a className="link-card" href={api + "/health"} target="_blank" rel="noreferrer">
+                    <small>سلامت API</small><b>بررسی سرویس API <IconExternal size={14} /></b><span className="u">{api}/health</span>
+                  </a>
+                </div>
+                <div className="alert ok">
+                  ورود به پنل با ایمیل <b dir="ltr" style={{ fontFamily: "ui-monospace, monospace" }}>{config?.adminEmail || job.result.cfg?.adminEmail || ""}</b> و رمزی که انتخاب کردی انجام می‌شود.
+                  رمز مدیر را در جای امن نگه دار.
+                </div>
+              </>
+            )
+          })()}
+        </section>
+      ) : null}
+
+      {msg && screen !== "config" && screen !== "review" ? <div className={"alert " + msg.type} role="status" style={{ marginTop: 14 }}>{msg.text}</div> : null}
+
+      <footer className="footer">فروشگاه‌ساز آتیکو مارکت • همهٔ سرویس‌ها فقط روی 127.0.0.1 اجرا می‌شوند و دسترسی عمومی از طریق وب‌سرور یا تونل SSH است.</footer>
+    </div>
+  )
+}
+
+createRoot(document.getElementById("root")).render(<Wizard />)

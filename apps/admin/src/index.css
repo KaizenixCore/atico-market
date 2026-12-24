@@ -1,0 +1,289 @@
+@import "tailwindcss";
+
+/* ─── Font (G61-S4c-B2d-A) — SELF-HOSTED ─────────────────────────────────────
+   The panel CSP is `style-src 'self' 'unsafe-inline'; font-src 'self' data:`
+   (apps/admin/vite.config.ts → SECURITY_HEADERS), so the Google-Fonts <link>
+   in index.html was ALWAYS blocked and no Vazirmatn face ever loaded
+   (owner console: [...document.fonts].filter(f=>f.family.includes('Vazir')) → []).
+   Files live in apps/admin/public/fonts/vazirmatn/ (repo, not npm) and are
+   requested through the panel base path because nginx only proxies
+   `/assets/` + `/atico-secure-2026` (sites-available/atico) — a bare
+   `/fonts/…` URL would 404. Base value copied from src/lib/routes-paths.ts:13
+   (APP_BASENAME = '/atico-secure-2026'), NOT guessed.
+   ─────────────────────────────────────────────────────────────────────────── */
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/atico-secure-2026/fonts/vazirmatn/Vazirmatn-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/atico-secure-2026/fonts/vazirmatn/Vazirmatn-Medium.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/atico-secure-2026/fonts/vazirmatn/Vazirmatn-SemiBold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/atico-secure-2026/fonts/vazirmatn/Vazirmatn-Bold.woff2') format('woff2');
+}
+
+/* ─── Font ────────────────────────────────────────────────────────────────── */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  }
+
+  html {
+    direction: rtl;
+  }
+
+  body {
+    direction: rtl;
+    @apply bg-slate-50 text-slate-900 antialiased;
+    font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  }
+
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-slate-100;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400;
+  }
+}
+
+/* ─── Custom Shadows ────────────────────────────────────────────────────── */
+@layer utilities {
+  .card-shadow {
+    box-shadow:
+      0 1px 3px 0 rgb(0 0 0 / 0.06),
+      0 1px 2px -1px rgb(0 0 0 / 0.06);
+  }
+
+  .card-shadow-hover {
+    box-shadow:
+      0 4px 16px 0 rgb(0 0 0 / 0.10),
+      0 2px 4px 0 rgb(0 0 0 / 0.06);
+  }
+
+  .sidebar-shadow {
+    box-shadow: -4px 0 24px 0 rgb(0 0 0 / 0.06);
+  }
+
+  /* Gradient utilities */
+  .gradient-indigo {
+    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+  }
+
+  .gradient-emerald {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  }
+
+  .gradient-amber {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  }
+
+  .gradient-rose {
+    background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
+  }
+
+  .gradient-violet {
+    background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  }
+
+  .gradient-cyan {
+    background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+  }
+}
+
+/* ─── Recharts: force LTR inside chart wrappers ─────────────────────────── */
+.recharts-wrapper,
+.recharts-surface {
+  direction: ltr;
+}
+
+/* ─── Table: RTL ─────────────────────────────────────────────────────────── */
+table {
+  direction: rtl;
+  width: 100%;
+}
+
+th,
+td {
+  text-align: right;
+}
+
+/* ─── Number Inputs ──────────────────────────────────────────────────────── */
+input[type='number'] {
+  direction: ltr;
+  text-align: right;
+}
+
+/* Remove native number-input spin buttons (Chrome/Safari/Edge) */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Remove native number-input spin buttons (Firefox) */
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* ─── Transitions ────────────────────────────────────────────────────────── */
+a,
+button,
+input,
+select,
+textarea {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}
+
+/* ─── Skeleton shimmer ────────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.6) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* ─── Focus ring reset for custom inputs ─────────────────────────────────── */
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+}
+
+/* ─── Monospace font for handles / IDs ──────────────────────────────────── */
+.font-mono {
+  font-family: 'Courier New', Courier, monospace;
+}
+
+/* ─── Persian number helper ──────────────────────────────────────────────── */
+.persian-nums {
+  font-feature-settings: 'lnum';
+}
+
+/* ─── Product Badge (Ribbon) — Premium redesign ───────────────────────── */
+
+/* Entry animation — runs once on mount, not on every re-render */
+@keyframes badge-fade-in {
+  from { opacity: 0; transform: scale(0.85) translateY(-4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* New-badge pulsing dot */
+@keyframes badge-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.5; transform: scale(0.75); }
+}
+
+.product-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px 6px 6px 16px;
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.18),
+    0 1px 2px rgba(0, 0, 0, 0.1);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.15);
+  padding: 5px 10px;
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  animation: badge-fade-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  transition: transform 0.2s ease;
+  max-width: 40%;
+  z-index: 10;
+}
+
+.product-badge:hover {
+  transform: scale(1.05);
+}
+
+/* Long custom text: keep the badge compact, never overflow the card */
+.product-badge__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
+}
+
+/* Small inline icon before the label */
+.product-badge__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Pulsing dot for the "new" badge */
+.product-badge__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.95);
+  animation: badge-dot-pulse 1.4s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+/* Preset gradients — main color → ~15% darker */
+.product-badge--sale {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+}
+.product-badge--new {
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+}
+.product-badge--bestseller {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+}
+.product-badge--trending {
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+}

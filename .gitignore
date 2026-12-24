@@ -1,0 +1,105 @@
+# dependencies
+node_modules/
+.pnpm-store/
+.yarn/
+.npm/
+
+# build outputs
+dist/
+build/
+.next/
+.medusa/
+.turbo/
+.cache/
+coverage/
+
+# env files
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# local uploads / generated
+uploads/
+tmp/
+temp/
+
+# database backups
+*.dump
+
+# Medusa runtime state
+.local-storage/
+*.bak
+*.bak.*
+.backup/
+.backups/
+
+# Config/dev backups (may reference config shape; never commit)
+medusa-config.ts.bak*
+medusa-config.ts.backup*
+.env.bak*
+.env.backup*
+
+# Stray artifacts / non-source dumps found in working dir during F4.0 audit
+# (PostScript dumps, empty files, leftover patch) — not project source
+/lucide-react
+/react
+/react-hook-form
+/react-router-dom
+/ssh
+/tree
+/s.patch
+/deploy/*
+!/deploy/
+!/deploy/installer/
+/deploy/installer/*
+!/deploy/installer/*.mjs
+!/deploy/installer/wizard.html
+/deploy/installer/state.json
+/deploy/installer/install.log
+/deploy/seed/
+!/deploy/start-services.sh
+!/deploy/stop-services.sh
+!/deploy/serve-admin.mjs
+
+nohup.out
+apps/backend/nohup.out
+docs/screenshots/
+
+# G59 — local probe scripts (may embed admin credentials; never commit).
+# The local files are kept on disk so the probes still run.
+/.g48-4-panel-probe.mjs
+/.g5*-*.mjs
+
+apps/admin/dist.bak-*/
+apps/backend/.medusa.bak-*/
+*.bak-*
+
+# static product images ARE tracked (site needs them); only runtime uploads are ignored
+apps/backend/uploads/
+apps/backend/storage/
+
+# installer runtime state and private seed data (DB dump + env) are never committed
+deploy/seed/
+deploy/installer/state.json
+deploy/installer/install.log
+!/deploy/installer/wizard.jsx
+!/deploy/installer/wizard.js
+!/deploy/installer/wizard.js.LEGAL.txt
+!/deploy/installer/demo.sql.gz
+
+!/deploy/installer/assets/
+!/deploy/installer/assets/**

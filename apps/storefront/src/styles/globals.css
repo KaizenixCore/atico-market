@@ -1,0 +1,842 @@
+@import "tailwindcss/base";
+@import "tailwindcss/components";
+@import "tailwindcss/utilities";
+
+/* ===== G45.3 — برندها marquee ==============================================
+   Pure-CSS seamless loop (PURE SSR — no JS at all). The track holds two
+   byte-identical halves and slides 0 → -50% forever. Pausing / edge-mask /
+   reduced-motion all live here; the JS-free component only sets
+   --brand-marquee-duration once at render time and never touches it again. */
+@-webkit-keyframes atico-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes atico-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+.atico-brand-marquee {
+  animation: atico-marquee var(--brand-marquee-duration, 30s) linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+/* Pause the WHOLE bar — hover / keyboard focus / active press on the static
+   VIEWPORT. The moving cells themselves never pause, so there is no hover
+   flicker from a cell exiting/entering its own hover zone. */
+.brand-viewport:hover .atico-brand-marquee,
+.brand-viewport:focus-within .atico-brand-marquee,
+.brand-viewport:active .atico-brand-marquee {
+  animation-play-state: paused;
+}
+/* Scrollbars hidden in every state (the viewport is overflow:hidden anyway —
+   belt & suspenders for browsers that force an inner scroller). */
+.brand-viewport {
+  scrollbar-width: none;
+}
+.brand-viewport::-webkit-scrollbar {
+  display: none;
+}
+/* Edge fade on the STATIC viewport — never on the moving track (repaint-safe). */
+.brand-viewport {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+/* Logo hover transition — exactly transform/opacity/filter, 300ms ease-out. */
+.brand-logo-anim {
+  transition: transform 300ms ease-out, opacity 300ms ease-out, filter 300ms ease-out;
+}
+/* Reduced-motion: keep the seamless marquee at HALF speed (never animation:none,
+   never a manual scrollbar). */
+@media (prefers-reduced-motion: reduce) {
+  .atico-brand-marquee { animation-duration: calc(var(--brand-marquee-duration, 30s) * 2); }
+}
+
+/* Fallback امن برای ارتفاع هدر، قبل از هیدریشن — ResizeObserver آن را با --header-h واقعی بازنویسی می‌کند */
+:root {
+  --header-h: 64px;
+  /* UI-M2 — single source of truth for the mobile bottom nav bar height
+     (content only; safe-area is applied inline on the nav itself).
+     Measured: pt-3 (12) + pb-1 (4) + nav-item (45) = 61px. */
+  --mobile-bottombar-h: 61px;
+  /* UI-M2 — measured circular FAB overhang above the nav (-top-6 = 24px)
+     and the explicit breathing gap between FAB and the floating PDP bar. */
+  --mobile-fab-overhang: 24px;
+  --pdp-bar-gap: 8px;
+  /* UI-M2 — estimated height of the PDP floating "add to cart" actions bar
+     at mobile (p-4 + title row + gap-y-3 + h-9 action row + p-4 ≈ 108px,
+     rounded up to 110px for safety). */
+  --pdp-actions-h: 110px;
+}
+
+/* ==== Cream page background shared at the root ===============================
+   The footer's top margin band must inherit the page cream (#F8F5EF), not
+   white. body/html own the base surface so mobile overscroll and short pages
+   never flash white. Exact literal matches the inner product <main>. */
+html {
+  background-color: #f8f5ef;
+}
+body {
+  background-color: #f8f5ef;
+}
+
+/* ===== Vazirmatn Font (local woff2 — VARIABLE, G54-C) =====
+   G54-C font diet: the six ~51 KB static instances (400/500/600/700/800/900)
+   are replaced by the single local variable font Vazirmatn-Variable.woff2
+   (111,152 B, axis wght 100–900). Same family name "Vazirmatn", same design
+   space the statics were instanced from, so every used weight renders
+   identically. Homepage font transfer: 254,984 B -> 111,152 B (-56%). */
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/vazirmatn/Vazirmatn-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer utilities {
+  /* Chrome, Safari and Opera */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+
+  input:focus ~ label,
+  input:not(:placeholder-shown) ~ label {
+    @apply -translate-y-2 text-xsmall-regular;
+  }
+
+  input:focus ~ label {
+    @apply left-0;
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus,
+  select:-webkit-autofill,
+  select:-webkit-autofill:hover,
+  select:-webkit-autofill:focus {
+    border: 1px solid #212121;
+    -webkit-text-fill-color: #212121;
+    -webkit-box-shadow: 0 0 0px 1000px #fff inset;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+
+  input[type="search"]::-webkit-search-decoration,
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-results-button,
+  input[type="search"]::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+  }
+}
+
+@layer components {
+  .content-container {
+    @apply max-w-[1440px] w-full mx-auto px-6;
+  }
+
+  /* G15 — native scroll-snap carousel track: hide the scrollbar while keeping
+     scroll + snap fully functional (used by Inspiring Banners). */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .contrast-btn {
+    @apply px-4 py-2 border border-black rounded-full hover:bg-black hover:text-white transition-colors duration-200 ease-in;
+  }
+
+  .text-xsmall-regular {
+    @apply text-[10px] leading-4 font-normal;
+  }
+
+  .text-small-regular {
+    @apply text-xs leading-5 font-normal;
+  }
+
+  .text-small-semi {
+    @apply text-xs leading-5 font-semibold;
+  }
+
+  .text-base-regular {
+    @apply text-sm leading-6 font-normal;
+  }
+
+  .text-base-semi {
+    @apply text-sm leading-6 font-semibold;
+  }
+
+  .text-large-regular {
+    @apply text-base leading-6 font-normal;
+  }
+
+  .text-large-semi {
+    @apply text-base leading-6 font-semibold;
+  }
+
+  .text-xl-regular {
+    @apply text-2xl leading-[36px] font-normal;
+  }
+
+  .text-xl-semi {
+    @apply text-2xl leading-[36px] font-semibold;
+  }
+
+  .text-2xl-regular {
+    @apply text-[30px] leading-[48px] font-normal;
+  }
+
+  .text-2xl-semi {
+    @apply text-[30px] leading-[48px] font-semibold;
+  }
+
+  .text-3xl-regular {
+    @apply text-[32px] leading-[44px] font-normal;
+  }
+
+  .text-3xl-semi {
+    @apply text-[32px] leading-[44px] font-semibold;
+  }
+}
+
+/* ===== Atico Market Premium Home Animations ===== */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  direction: rtl;
+  font-family:
+    Vazirmatn,
+    IRANSansX,
+    Tahoma,
+    "Segoe UI",
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+
+.atico-bg {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(244, 63, 94, .08), transparent 28%),
+    radial-gradient(circle at 80% 10%, rgba(251, 146, 60, .10), transparent 30%),
+    radial-gradient(circle at 50% 90%, rgba(15, 23, 42, .08), transparent 32%);
+}
+
+.atico-pattern {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(255,255,255,.75) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+.atico-lines {
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 1px, transparent 1px 18px);
+}
+
+.atico-card {
+  animation: aticoReveal .7s ease both;
+}
+
+.atico-reveal {
+  animation: aticoReveal .75s ease both;
+}
+
+@keyframes aticoReveal {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(.98);
+    filter: blur(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.atico-float {
+  animation: aticoFloat 4.5s ease-in-out infinite;
+}
+
+@keyframes aticoFloat {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-14px) rotate(-2deg);
+  }
+}
+
+.atico-orbit {
+  animation: aticoOrbit 18s linear infinite;
+}
+
+@keyframes aticoOrbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.atico-logo {
+  animation: aticoPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes aticoPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 18px 40px rgba(244, 63, 94, .28);
+  }
+
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 24px 60px rgba(244, 63, 94, .42);
+  }
+}
+
+.atico-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.atico-shine::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(120%) skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent);
+  animation: aticoShine 2.8s ease-in-out infinite;
+}
+
+@keyframes aticoShine {
+  0%, 45% {
+    transform: translateX(140%) skewX(-20deg);
+  }
+
+  70%, 100% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+}
+
+/* ===== Footer Premium Styles ===== */
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Link underline slide-in from right */
+.footer-link {
+  position: relative;
+  display: inline-block;
+  transition: color 300ms cubic-bezier(0.4, 0, 0.2, 1), transform 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.footer-link::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 0;
+  height: 1px;
+  background: rgba(249, 115, 22, 0.6);
+  transition: width 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.footer-link:hover::after {
+  width: 100%;
+}
+
+/* Feature card transitions */
+.feature-card {
+  transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Trust badge card transitions */
+.trust-card {
+  transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ===== PDP Premium Animations ===== */
+
+@keyframes pdpFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes pulsePrice {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-100%) skewX(-20deg); }
+  100% { transform: translateX(200%) skewX(-20deg); }
+}
+
+@keyframes slideIndicator {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes cartBounce {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.25); }
+  50% { transform: scale(0.95); }
+  70% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes checkPop {
+  0% { transform: scale(0) rotate(-45deg); opacity: 0; }
+  60% { transform: scale(1.2) rotate(0deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes staggerIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gentlePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+@layer utilities {
+  .pdp-section {
+    animation: pdpFadeUp 0.6s ease both;
+  }
+  .pdp-section-delay-1 { animation-delay: 0.1s; }
+  .pdp-section-delay-2 { animation-delay: 0.2s; }
+  .pdp-section-delay-3 { animation-delay: 0.3s; }
+  .pdp-section-delay-4 { animation-delay: 0.4s; }
+
+  .pdp-stagger > * {
+    animation: staggerIn 0.5s ease both;
+  }
+  .pdp-stagger > *:nth-child(1) { animation-delay: 0.05s; }
+  .pdp-stagger > *:nth-child(2) { animation-delay: 0.1s; }
+  .pdp-stagger > *:nth-child(3) { animation-delay: 0.15s; }
+  .pdp-stagger > *:nth-child(4) { animation-delay: 0.2s; }
+
+  .pdp-price-pulse {
+    animation: pulsePrice 2s ease-in-out infinite;
+  }
+
+  .pdp-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+  .pdp-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%) skewX(-20deg);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+    animation: shimmer 2.5s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .pdp-glass {
+    background: rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(12px) saturate(180%);
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+  }
+
+  .pdp-glass-dark {
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .pdp-card-hover {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .pdp-card-hover:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 20px 40px -12px rgba(244, 123, 32, 0.15),
+                0 8px 20px -8px rgba(15, 23, 42, 0.08);
+  }
+
+  /* Lightbox entrance */
+  @keyframes lightboxFadeIn {
+    from {
+      opacity: 0;
+      transform: scale(0.92);
+      filter: blur(6px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+      filter: blur(0);
+    }
+  }
+  .pdp-lightbox-enter {
+    animation: lightboxFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Image zoom lens */
+  .pdp-zoom-lens {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pdp-zoom-container:hover .pdp-zoom-lens {
+      display: block;
+    }
+  }
+
+  /* Animated tab underline */
+  .pdp-tab-indicator {
+    transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                right 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Carousel edge fade */
+  .pdp-carousel-fade::before,
+  .pdp-carousel-fade::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 40px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .pdp-carousel-fade::before {
+    right: 0;
+    background: linear-gradient(to left, white, transparent);
+  }
+  .pdp-carousel-fade::after {
+    left: 0;
+    background: linear-gradient(to right, white, transparent);
+  }
+
+  /* Feature item hover glow */
+  .pdp-feature-item {
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .pdp-feature-item:hover {
+    transform: translateX(-3px);
+    background: rgba(244, 123, 32, 0.06);
+    box-shadow: inset 3px 0 0 #f47b20;
+  }
+
+  /* ATC button icon bounce */
+  .pdp-atc-bounce:hover .pdp-atc-icon {
+    animation: cartBounce 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Success check pop */
+  .pdp-check-pop svg {
+    animation: checkPop 0.5s cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+
+  /* Discount badge entrance */
+  @keyframes badgePop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .pdp-badge-pop {
+    animation: badgePop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  /* Tab content fade */
+  @keyframes tabFade {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .pdp-tab-content-enter {
+    animation: tabFade 0.35s ease both;
+  }
+
+  /* Service bar shimmer line — animates background position (no overflow) */
+  @keyframes serviceLineSweep {
+    0% { background-position: 150% 0; }
+    100% { background-position: -150% 0; }
+  }
+  .pdp-service-line {
+    background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(244, 123, 32, 0.5) 50%,
+      transparent 100%);
+    background-size: 50% 100%;
+    background-repeat: no-repeat;
+    animation: serviceLineSweep 3s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atico-card,
+  .atico-reveal,
+  .atico-float,
+  .atico-orbit,
+  .atico-logo,
+  .atico-shine::before,
+  .footer-link,
+  .footer-link::after,
+  .feature-card,
+  .trust-card,
+  *[class*="transition"],
+  *[class*="animate"],
+  *[class*="hover:translate"],
+  *[class*="hover:scale"],
+  *[class*="hover:rotate"],
+  *[class*="group-hover"] {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  /* UI-M4e — right-edge action capsule: fade only (no slide/scale) under
+     reduced motion. The transform:none above removes the slide+scale; this
+     restores the opacity fade so the capsule still eases in/out rather than
+     popping. Inner buttons inherit .atc-dock fade via their own transitions
+     which are also blanked by the transform:none rule above. */
+  .atc-dock {
+    transition-property: opacity !important;
+    transition-duration: 260ms !important;
+    transition-timing-function: ease-out !important;
+  }
+}
+
+/* UI-M4g — ATC success morph keyframes (transform+opacity only) */
+@keyframes atc-cart-out {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.5); }
+}
+@keyframes atc-check-in {
+  0% { opacity: 0; transform: scale(0.4); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes atc-success-pulse {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@keyframes atc-heart-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+.atc-morph-cart { animation: atc-cart-out 120ms ease-in forwards; }
+.atc-morph-check { animation: atc-check-in 180ms 60ms cubic-bezier(0.34, 1.4, 0.5, 1) both; }
+.atc-morph-pulse { animation: atc-success-pulse 320ms ease-out; }
+.atc-heart-pop { animation: atc-heart-pop 280ms cubic-bezier(0.34, 1.5, 0.5, 1); }
+
+/* UI-M5a — short-viewport safeguard: pull the capsule up on very short screens
+   so it never collides with the bottom nav bar. */
+@media (max-height: 640px) {
+  .atc-dock { top: 42svh; }
+}
+
+/* UI-M5c — toast entrance + progress-bar keyframes */
+@keyframes toastEnter {
+  from { transform: translateY(-12px) scale(0.96); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes toastProgress {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+
+/* ── G50 — Live Header Search: z-index scale (additive, nothing else changed) ──
+   هدر sticky z-50 · داک موبایل/scroll-to-top z-30 · sticky-bar z-40 موجود و دست‌نخورده.
+   لایه‌های جدید فقط جستجو: دراپ‌داون دسکتاپ z-65، overlay موبایل z-72 → زیر مودال‌های z-75+. */
+:root {
+  --z-search-dropdown: 65;
+  --z-search-overlay: 72;
+}
+
+.g50-search-panel {
+  z-index: var(--z-search-dropdown);
+}
+
+@media (max-width: 1023.98px) {
+  .g50-search-panel--mobile {
+    z-index: var(--z-search-overlay);
+  }
+}
+
+/* هایلایت بخش مچ‌شدهٔ عبارت در نتایج جستجو (رنگ amber-100) */
+.g50-hit {
+  border-radius: 4px;
+  background-color: rgb(254 243 199);
+  color: inherit;
+  padding: 0 2px;
+}
+
+/* ── G54-B — SSR-stable slide widths: «تازههای آتیکو» + «پرفروشترینهای آتیکو» ────
+   ROOT CAUSE (measured, swiper@11.2.10): Swiper's base sheet ships
+     `.swiper-slide { flex-shrink: 0; width: 100%; }`
+   and the real per-slide width is written by JS ONLY at init (`slidesPerView`
+   + `spaceBetween`). Both homepage sliders use spaceBetween={12} with
+   breakpoints 2/3/5, so the first painted frame of the server HTML renders ONE
+   card stretched across the whole container (its `h-[160px]` grey image panel
+   becomes a full-width grey block), then the row snaps to 2/3/5 cards after
+   hydration.
+
+   FIX (CSS-first, no JS/library/skeleton): give the pre-init HTML the EXACT
+   geometry Swiper is about to compute — slideSize = (100% − (n−1)·12px) / n —
+   so there is nothing left to snap. Scoped with `:not(.swiper-initialized)` so
+   it can never fight the live instance; Swiper also writes inline widths, which
+   win over any stylesheet rule regardless.
+
+   The viewport already clips (`!overflow-hidden` on the Swiper element + the
+   section's own `overflow-hidden`), so off-screen slides cannot spill; the
+   `overflow-x` line below is belt-and-suspenders for the pre-init frame only.
+   NO markup / class / breakpoint / colour / spacing change: arrows, swipe,
+   keyboard and autoplay are untouched (the component tree is unchanged). */
+.atico-slider-viewport:not(.swiper-initialized) {
+  overflow-x: clip;
+}
+.atico-slider-viewport:not(.swiper-initialized) .swiper-slide {
+  flex: 0 0 calc((100% - 12px) / 2);
+  width: calc((100% - 12px) / 2);
+}
+@media (min-width: 640px) {
+  .atico-slider-viewport:not(.swiper-initialized) .swiper-slide {
+    flex: 0 0 calc((100% - 24px) / 3);
+    width: calc((100% - 24px) / 3);
+  }
+}
+@media (min-width: 1024px) {
+  .atico-slider-viewport:not(.swiper-initialized) .swiper-slide {
+    flex: 0 0 calc((100% - 48px) / 5);
+    width: calc((100% - 48px) / 5);
+  }
+}
+
+
+
+/* ── G54-C — route transition indicator (top bar) ──────────────────────────
+   The Digikala effect, native to the App Router: modules/common/components/
+   route-progress-bar.tsx toggles these classes on pushState/popstate (start)
+   and on the committed pathname (done). Pure CSS animation — no library, no
+   overlay, no full-screen splash, pointer-events: none so it can never block
+   interaction; it is 3px tall and does not participate in layout flow.
+   RTL: the bar grows from the reading-start edge (right).
+   Reduced motion: the sliding keyframe is shortened to a plain fill, so the
+   indicator still informs without motion. */
+.atico-route-bar {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  height: 3px;
+  z-index: 2147483000;
+  pointer-events: none;
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: right;
+  background: linear-gradient(90deg, #f47b20, #ff9d4d);
+  box-shadow: 0 0 6px rgba(244, 123, 32, 0.55);
+  will-change: transform, opacity;
+}
+.atico-route-bar--start {
+  opacity: 1;
+  animation: atico-route-grow 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.atico-route-bar--done {
+  opacity: 1;
+  transform: scaleX(1);
+  transition:
+    transform 180ms ease-out,
+    opacity 320ms ease 90ms;
+}
+.atico-route-bar--done.atico-route-bar--hidden {
+  opacity: 0;
+}
+@keyframes atico-route-grow {
+  0% {
+    transform: scaleX(0);
+  }
+  28% {
+    transform: scaleX(0.35);
+  }
+  62% {
+    transform: scaleX(0.7);
+  }
+  100% {
+    transform: scaleX(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atico-route-bar--start {
+    animation-duration: 1ms;
+    transform: scaleX(0.85);
+  }
+}
+
+/* ── ATICO-CHAT — ورود ویجت چت (opacity + transform، ۱۸۰ms) ───────────────
+   فقط هنگام mount پنل یک‌بار اجرا می‌شود. RTL-خاکستری: translateY خنثی است.
+   prefers-reduced-motion: کاملاً غیرفعال. */
+.atico-chat-enter {
+  animation: aticoChatEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes aticoChatEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atico-chat-enter {
+    animation: none;
+  }
+}

@@ -1,0 +1,169 @@
+{
+  "backup_at": "2026-09-01T06:42:55.864Z",
+  "rows": [
+    {
+      "id": "prod_01KZVJGN06N3PE0F4TZGHRG4S7",
+      "handle": "demo-lg-oled75",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "ال جی",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGN0636QGG35NHFXP5JD5",
+      "handle": "demo-univa-tv50",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "یونیوا",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGN5G97A21MH3ACZ3N4KM",
+      "handle": "demo-bosch-sms58",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "بوش",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGN5G9YYZ2ZRE2T2Z96JR",
+      "handle": "demo-samsung-dw80",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "سامسونگ",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGN5G8MR7P6BPYJJ38CGA",
+      "handle": "demo-lg-dfw12",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "ال جی",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGKXPKC371M2SPRT0TN0T",
+      "handle": "demo-uw-1460",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "یونیوا",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGN064HHQQVQPW9PR38FZ",
+      "handle": "demo-bosch-tv65",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "badge": {
+          "mode": "none"
+        },
+        "brand": "بوش",
+        "videos": [],
+        "is_demo": true,
+        "sale_ends_at": "2026-08-11T20:29:59.999Z",
+        "sale_percents": {
+          "variant_01KZVJGN2EPWMAM4PJHJYTC778": 50
+        },
+        "sale_starts_at": "2026-08-03T20:30:00.000Z",
+        "authenticity_guarantee": false
+      }
+    },
+    {
+      "id": "prod_01KZVJGKXP77VM47WFQHV85X84",
+      "handle": "demo-lg-f5",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "ال جی",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGM9B09PPQQ3XPZXM77FN",
+      "handle": "demo-samsung-ww90",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "سامسونگ",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGM9CHDC710PWBK7Z0WQE",
+      "handle": "demo-bosch-wat",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "بوش",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGM9C348A9BA8YTJ7WEMY",
+      "handle": "demo-samsung-rs26",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "سامسونگ",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGMGPAF06A9CQJBBM8E5J",
+      "handle": "demo-lg-gr28",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "ال جی",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGMGQ0HHDFJ4VVSEVZ97B",
+      "handle": "demo-bosch-ksv",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "بوش",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGMPPVSS79T81BMNTD364",
+      "handle": "demo-univa-fr450",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "brand": "یونیوا",
+        "is_demo": true
+      }
+    },
+    {
+      "id": "prod_01KZVJGMPPYH29JA8BS4G7DB5F",
+      "handle": "demo-samsung-qn65",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "badge": {
+          "mode": "none"
+        },
+        "brand": "سامسونگ",
+        "videos": [],
+        "is_demo": true,
+        "authenticity_guarantee": false
+      }
+    },
+    {
+      "id": "prod_01KZVJGKXPGEP7X9423V98RBWT",
+      "handle": "demo-uw-8120",
+      "thumbnail": "https://api.aticomarket.com/static/1786067558617-images.jpeg",
+      "metadata": {
+        "badge": {
+          "mode": "auto"
+        },
+        "brand": "یونیوا",
+        "videos": [],
+        "is_demo": true,
+        "authenticity_guarantee": false
+      }
+    }
+  ]
+}

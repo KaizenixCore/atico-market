@@ -1,0 +1,550 @@
+/**
+ * AI مشاور فروش — پاسخ خودکار در چت (فاز dev).
+ *
+ * صدا از route پیام‌های store پس از موفقیت appendCustomerMessage.
+ * هرگونه خطا لاگ می‌شود و چت را کند/خراب نمی‌کند.
+ * کلید API هرگز در لاگ چاپ نمی‌شود.
+ */
+import { escapeHtml } from "../../lib/chat/pure"
+import { isOperatorOnline } from "./presence"
+import { CHAT_MODULE } from "../../modules/chat"
+import { KB_MODULE } from "../../modules/kb"
+
+/** شمارنده شکست‌های پشت‌سرهمی AI در هر گفتگو (حافظه موقت dev). */
+const AI_FAIL_COUNT = new Map<string, number>()
+
+/** کلمات توقف فارسی (حذف می‌شوند قبل از جست‌وجو). */
+const STOP_WORDS = new Set([
+  "و", "از", "برای", "می‌خوام", "میخوام", "خواهم", "لطفاً", "لطفا",
+  "البتّه", "البته", "در", "بر", "به", "با", "که", "کدام", "چطور",
+  "چرا", "چه", "چه‌طور", "چگونه", "نمی", "می", "ها", "است", "بود", "شود",
+  "شد", "نمی‌شود", "نمی شود",
+])
+
+interface KbDoc {
+  id: string
+  title?: string | null
+  body?: string | null
+  price_amount?: unknown
+  currency_code?: string | null
+  stock_quantity?: unknown
+  /** آدرس کامل صفحه محصول (از handle / K2). */
+  product_url?: string | null
+  /** عکس بندانگی محصول. */
+  thumbnail?: string | null
+  /** slug/handle ثابت محصول برای storefront. */
+  handle?: string | null
+}
+
+/** متن کاربر را به کلمات مهم (>2 کاراکتر، بدون کلمات توقف) می‌شکند. */
+function extractKeywords(text: string): string[] {
+  return text
+    .split(/\s+/)
+    .map((w) => w.trim().replace(/[^\u0600-\u06FFa-zA-Z0-9]/g, ""))
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w))
+}
+
+/**
+ * جست‌وجو KB باILIKE روی هر کلمه (OR) و مرتب‌سازی بر اساس تعداد کلمات منطبق.
+ * بدون pgvector.
+ */
+async function searchKbByKeywords(
+  kb: any,
+  keywords: string[],
+  limit: number
+): Promise<KbDoc[]> {
+  if (keywords.length === 0) return []
+
+  const matchCount = new Map<string, { count: number; doc: KbDoc }>()
+
+  for (const term of keywords) {
+    const results: KbDoc[] =
+      (await kb.searchByText(term, { status: "published", limit: 20 })) ?? []
+    for (const d of results) {
+      if (!d.id) continue
+      const existing = matchCount.get(d.id)
+      if (existing) {
+        existing.count += 1
+      } else {
+        matchCount.set(d.id, { count: 1, doc: d })
+      }
+    }
+  }
+
+  return Array.from(matchCount.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+    .map((e) => e.doc)
+}
+
+/** بررسی درخواست صریح اپراتور در متن کاربر. */
+function isExplicitOperatorRequest(text: string): boolean {
+  const t = text.trim()
+  const patterns = [
+    "اپراتور", "کارشناس", "اتصال به", "گفتگو با اپراتور", "گفتگو با کارشناس",
+    "اپراتور می‌خوام", "کارشناس می‌خوام", "پشتیبانی",
+  ]
+  return patterns.some((p) => t.includes(p))
+}
+
+/** خوش‌آمد مشاوره زیبایی (backend fallback برای faz ۳). */
+const CONSULT_WELCOME_BACKEND =
+  "سلام! من مشاور هوشمند آتیکو هستم. برای پیشنهادی دقیق، چند سوال کوتاه دارم."
+
+/** پاسخ مشاوره زیبایی: خوش‌آمد کوتاه + ۴ گزینه دکمه‌ای (faz ۳). */
+function buildConsultReply(): string {
+  return (
+    CONSULT_WELCOME_BACKEND +
+    "\n\n" +
+    "نوع پوست/مو شما چیه؟\n" +
+    "- [ ] خشک\n" +
+    "- [ ] چرب\n" +
+    "- [ ] معمولی\n" +
+    "- [ ] حساس\n\n" +
+    "یک گزینه را انتخاب کنید، یا «سوال دیگه دارم» بنویسید تا آزاد تایپ کنید."
+  )
+}
+
+/** تشخیص درخواست شروع مشاوره زیبایی. */
+function isConsultRequest(text: string): boolean {
+  const t = text.trim()
+  return /مشاوره|زیبایی/.test(t)
+}
+
+/** کلید نگهداریٔ وضعیت مشاوره در metadata گفتگو. */
+const CONSULT_META_KEY = "atico_consult"
+
+interface ConsultMeta { step: number; answers: Record<string, string> }
+
+/** مراحل ثابت مشاوره زیبایی (هم‌خطی با chat-config.ts Storefront). */
+const CONSULT_STEPS: Array<{ key: string; question: string; options: string[] }> = [
+  { key: "skin", question: "نوع پوست شما چیه؟", options: ["خشک", "چرب", "مخلوط", "حساس"] },
+  { key: "concern", question: "دغدقه‌ی پوست شما چیه؟", options: ["جوش", "لک", "چین‌وچروک", "آبرسانی"] },
+  { key: "budget", question: "بودجه‌ی شما چقدر است؟", options: ["زیر ۳۰۰ هزار تومان", "۳۰۰ تا ۷۰۰ هزار تومان", "بالای ۷۰۰ هزار تومان"] },
+]
+
+async function getConsultMeta(chat: any, conversationId: string): Promise<ConsultMeta | null> {
+  try {
+    const rows: any[] = (await chat.listChatConversations?.({ id: conversationId }, { take: 1 })) ?? []
+    const meta = rows[0]?.metadata?.[CONSULT_META_KEY]
+    return meta && typeof meta.step === "number" ? meta : null
+  } catch { return null }
+}
+
+async function setConsultMeta(chat: any, conversationId: string, meta: ConsultMeta | null): Promise<void> {
+  try {
+    const rows: any[] = (await chat.listChatConversations?.({ id: conversationId }, { take: 1 })) ?? []
+    let next: Record<string, any> = { ...(rows[0]?.metadata ?? {}) }
+    if (meta === null) {
+      delete next[CONSULT_META_KEY]
+    } else {
+      next[CONSULT_META_KEY] = meta
+    }
+    await chat.updateChatConversations?.({ selector: { id: conversationId }, data: { metadata: next } })
+  } catch { /* best effort */ }
+}
+
+function buildConsultStartReply(): string {
+  const s = CONSULT_STEPS[0]
+  return CONSULT_WELCOME_BACKEND + "\\n\\n" + s.question + "\\n" + s.options.map((o) => "- " + o).join("\\n") + "\\nیک گزینه را انتخاب کنید، یا «سوال دیگه دارم» بنویسید تا آزاد تایپ کنید."
+}
+
+function buildConsultStepReply(step: number): string {
+  const s = CONSULT_STEPS[step - 1]
+  return s.question + "\\n" + s.options.map((o) => "- " + o).join("\\n") + "\\nیک گزینه را انتخاب کنید، یا «سوال دیگه دارم» بنویسید تا آزاد تایپ کنید."
+}
+
+function capWords(text: string, max: number): string {
+  return text.trim().split(/\s+/).slice(0, max).join(" ")
+}
+
+/** پرامپت پیشنهاد محصول پس از تکمیل ۳ مرحله — فقط اسناد واقعی، بیش از ۳ محصول و ۶۰ کلمه نیست. */
+function buildConsultRecommendPrompt(answers: Record<string, string>, docs: KbDoc[]): string {
+  const context = docs
+    .map((d) => {
+      const price = formatPriceToman(d.price_amount)
+      return "- " + (d.title ?? "(بدون عنوان)") + ": " + (d.body ?? "") + (price ? " | قیمت: " + price : "") + (d.product_url ? " | لینک: " + d.product_url : "") + (d.thumbnail ? " | عکس: " + d.thumbnail : "")
+    })
+    .join("\\n")
+  return (
+    "مشاور فروش آتیکو. فقط از اسناد پایگاه دانش زیر استفاده کن و هرگز محصول/قیمت/مشخصات ساختگی ننویس. " +
+    "شرایط مشتری: پوست " +
+    answers.skin +
+    "؛ دغدقه " +
+    answers.concern +
+    "؛ بودجه " +
+    answers.budget +
+    ". حداکثر ۳ محصول واقعی از اسناد را پیشنهاد کن. هر محصول را دقیقاً با این قالب برگردان:\\n" +
+    "![نام محصول](لینک_عکس)\\n" +
+    "**نام محصول** - قیمت: X تومان\\n" +
+    "دلیل: یک جمله\\n" +
+    "[مشاهده و خرید](لینک_صفحه_محصول)\\n\\n" +
+    "محدودیت‌ها: اگر عکس یا لینک یک محصول در اسناد نباشد، آن را حذف کن؛ متن کل پاسخ حداکثر ۶۰ کلمه؛ " +
+    "اگر محصول مناسبی پیدا نشد، نزدیک‌ترین محصول موجود را پیشنهاد کن یا بنویس: «محصول مناسب موجود نیست».\\n\\n" +
+    "اسناد:\\n" +
+    context
+  )
+}
+
+/** پرامپت سوال آزاد وسط مسیر مشاوره: حداکثر ۲ جمله + پیشنهاد ادامه مشاوره. */
+function buildFreeTextConsultPrompt(step: number, docs: KbDoc[]): string {
+  const context = docs.length
+    ? docs.map((d) => "- " + (d.title ?? "") + ": " + (d.body ?? "")).join("\\n")
+    : "(بدون اسناد مرتبط)"
+  return (
+    "شما در مرحله " +
+    step +
+    " مشاوره هستید. به حداکثر ۲ جمله فارسی پاسخ دهید. اگر محصول مرتبط در اسناد زیر است، پیشنهاد کوتاه‌ای (نام، قیمت تومان، لینک) بدهید و محصول ساختگی ننویسید. در پایان پیشنهاد دهید مشاوره را ادامه داده و گزینه مرحله را انتخاب کنید.\\nاسناد:\\n" +
+    context
+  )
+}
+
+/** پاسخ یک‌خطی و مؤدب برای سوال نامربوط / KB خالی — بازگشت به فروشگاه (بدون ارجاع خودکار به اپراتور). */
+const STORE_RETURN_REPLY =
+  "من دستیار فروشگاه آتیکو هستم؛ در انتخاب محصولات آرایشی و بهداشتی کمکتون می‌کنم. دنبال چه محصولی هستید؟"
+
+/** بازنویسی پاسخ AI بدون محصول (چنانچه KB خالی باشد): بازگشت به فروشگاه؛ ارجاع به اپراتور فقط در صورت درخواست کاربر. */
+function buildFallbackReply(customerText: string): string {
+  return (
+    STORE_RETURN_REPLY +
+    "\n\nاگر به اپراتور انسانی نیاز دارید، بگویید «اپراتور»."
+  )
+}
+
+/**
+ * تبدیل قیمت smallest-unit (ریال) به تومان: ÷۱۰، گرد شده، جداکننده هزارگان.
+ * نتیجه به صورت "X تومان" است؛ هیچ محاسباتی به Model واگذار نمی‌شود.
+ */
+function formatPriceToman(amount: unknown): string | null {
+  if (amount === null || amount === undefined) return null
+  const toman = Math.round(Number(amount) / 10)
+  if (!Number.isFinite(toman)) return null
+  return `${toman.toLocaleString("en-US")} تومان`
+}
+
+/**
+ * پاسخ خودکار AI وقتی اپراتور آفلاین است.
+ * - AI_API_KEY خالی یا اپراتور آنلاین ⇒ بازگشت فوری.
+ * - کلمات >=2 کاراکتر (حداکثر 6 کلمه) جست‌وجو KB، یکتاسازی، حداکثر 5 اسناد.
+ * - fetch به AI_BASE_URL/chat/completions با timeout 20 ثانیه.
+ * - ذخیره پیام با role="operator"، client_message_id="ai_"+randomUUID().
+ */
+/** پرامپت سیستم بر اساس تنظیمات چت + اسناد KB (قالب محصول faz ۱). */
+function buildSystemPrompt(
+  settings: Record<string, any> | null,
+  docs: KbDoc[]
+): string {
+  const context = docs
+    .map((d) => {
+      const price = formatPriceToman(d.price_amount)
+      const pricePart = price ? ` | قیمت: ${price}` : ""
+      const urlPart = d.product_url ? ` | لینک: ${d.product_url}` : ""
+      const thumbPart = d.thumbnail ? ` | عکس: ${d.thumbnail}` : ""
+      return (
+        "- " +
+        (d.title ?? "(بدون عنوان)") +
+        ": " +
+        (d.body ?? "") +
+        pricePart +
+        urlPart +
+        thumbPart
+      )
+    })
+    .join("\n")
+
+  const base =
+    "مشاور فروش Indarb و گرم آتیکو مارکت. فقط از اسناد پایگاه دانش زیر استفاده کن. " +
+    "هر محصول را دقیقاً با این قالب برگردان:\n" +
+    "![نام محصول](thumbnail)\n" +
+    "**نام محصول** - قیمت: X تومان\n" +
+    "توضیح کوتاه یک تا دو خطی (فقط از داده‌ی KB)\n" +
+    "[مشاهده و خرید](product_url)\n" +
+    "حداکثر ۳ محصول در هر پاسخ. اگر thumbnail یا product_url یک محصول وجود نداشت، آن سطر را حذف کن. " +
+    "פרטים یا قیمت ساختگی نساز. اگر مطمئن نیستی، بگو: «اپراتور به‌زودی پاسخ می‌دهد».\n\n" +
+    "اسناد:\n" +
+    context
+
+  return (settings?.system_prompt || settings?.systemPrompt || base) + "\n"
+}
+
+/**
+ * پاسخ خودکار AI وقتی اپراتور آفلاین است.
+ *
+ *contract:
+ *  - AI_API_KEY خالی یا AI خاموش ⇒ بازگشت فوری.
+ *  - اپراتور آنلاین ⇒ بازگشت فوری (AI Sareent می‌ماند).
+ *  - درخواست صریح اپراتور ⇒ بازگشت فوری (ارجاع دستی).
+ *  - تأخیر پاسخ خودکار (ثانیه، از تنظیمات چت، پیش‌فرض ۶۰).
+ *  - استخراج کلمات + جست‌وجو KB باILIKE OR + مرتب‌سازی بر اساس تعداد منطبق.
+ *  - اگر KB خالی ⇒ پاسخ fallback بدون محصول ساختگی.
+ *  - fetch به AI_BASE_URL/chat/completions با timeout 20 ثانیه.
+ *  - ذخیره پیام با role="operator"، client_message_id="ai_"+randomUUID().
+ *  - ثبت مصرف توکن از پاسخ API (فاز ۴).
+ *  - دو بار شکست پشت سر هم ⇒ ارجاع به اپراتور.
+ */
+async function runConsultRecommendation(
+  scope: any,
+  chat: any,
+  conversationId: string,
+  settings: Record<string, any> | null,
+  answers: Record<string, string>
+): Promise<void> {
+  const keywords = Object.values(answers)
+    .map((v) => extractKeywords(v))
+    .flat()
+  const kb: any = scope.resolve(KB_MODULE)
+  const docs = await searchKbByKeywords(kb, keywords, 5)
+
+  let reply: string
+  let usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined
+  if (docs.length === 0) {
+    reply = "محصولی با این خصوصیات در پایگاه دانش یافت نشد؛ محصول مناسب موجود نیست."
+  } else {
+    const systemPrompt = buildConsultRecommendPrompt(answers, docs)
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 20000)
+    let res: Response
+    try {
+      res = await fetch(process.env.AI_BASE_URL + "/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + process.env.AI_API_KEY,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: process.env.AI_MODEL,
+          max_tokens: 400,
+          temperature: 0.5,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: "پیشنهاد محصول بر اساس پاسخ‌های مشتری" },
+          ],
+        }),
+        signal: controller.signal,
+      })
+    } finally {
+      clearTimeout(timeout)
+    }
+    if (!res.ok) throw new Error("AI responded " + res.status)
+    const data = await res.json()
+    reply = capWords(data.choices?.[0]?.message?.content ?? STORE_RETURN_REPLY, 60)
+    usage = data?.usage
+  }
+
+  reply += "\n\n__BTNS__مشاوره دوباره|سوال دیگه دارم|صحبت با اپراتور"
+
+  await chat.createChatMessages({
+    conversation_id: conversationId,
+    role: "operator",
+    content: reply,
+    content_html: escapeHtml(reply),
+    status: "sent",
+    client_message_id: "ai_" + crypto.randomUUID(),
+  })
+
+  AI_FAIL_COUNT.delete(conversationId)
+
+  if (usage) {
+    try {
+      await chat.recordAiUsage?.({
+        conversation_id: conversationId,
+        prompt_tokens: usage.prompt_tokens ?? 0,
+        completion_tokens: usage.completion_tokens ?? 0,
+        total_tokens: usage.total_tokens ?? 0,
+      })
+    } catch {
+      // نادیده گرفتن
+    }
+  }
+}
+
+export async function runAiReply(
+  scope: any,
+  conversationId: string,
+  customerText: string,
+  delaySeconds: number = 60
+): Promise<void> {
+  const chat: any = scope.resolve(CHAT_MODULE)
+  try {
+    let settings: Record<string, any> | null = null
+    try {
+      settings = await chat.getChatSettings?.()
+    } catch {
+      settings = null
+    }
+
+    const aiEnabled =
+      settings?.ai_enabled === undefined || settings?.ai_enabled === true
+    if (!aiEnabled) return
+
+    if (!process.env.AI_API_KEY) return
+
+    if (isOperatorOnline()) return
+
+    if (isExplicitOperatorRequest(customerText)) return
+
+    // مسیر مشاوره‌ی مرحله‌ای: بدون تأخیر و بدون AI تا پایان مرحلهٔ ۳
+    const consultMeta = await getConsultMeta(chat, conversationId).catch(() => null)
+    const delay = consultMeta || isConsultRequest(customerText) ? 0 : delaySeconds
+    if (delay > 0) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, delay * 1000)
+      )
+      if (isOperatorOnline()) return
+      try {
+        const lastMsg = await chat.getLastMessage?.(conversationId)
+        if (lastMsg?.role === "operator") return
+      } catch {
+        // نادیده گرفتن
+      }
+    }
+
+    if (isConsultRequest(customerText)) {
+      await setConsultMeta(chat, conversationId, { step: 1, answers: {} })
+      const reply = buildConsultStartReply()
+      await chat.createChatMessages({
+        conversation_id: conversationId,
+        role: "operator",
+        content: reply,
+        content_html: escapeHtml(reply),
+        status: "sent",
+        client_message_id: "ai_" + crypto.randomUUID(),
+      })
+      return
+    }
+
+    if (consultMeta) {
+      const step = consultMeta.step
+      const current = CONSULT_STEPS[step - 1]
+      if (current && current.options.includes(customerText.trim())) {
+        const answers = { ...consultMeta.answers, [current.key]: customerText.trim() }
+        if (step === CONSULT_STEPS.length) {
+          await setConsultMeta(chat, conversationId, { step: null, answers: {} })
+          await runConsultRecommendation(scope, chat, conversationId, settings, answers)
+          return
+        }
+        await setConsultMeta(chat, conversationId, { step: step + 1, answers })
+        const reply = buildConsultStepReply(step + 1)
+        await chat.createChatMessages({
+          conversation_id: conversationId,
+          role: "operator",
+          content: reply,
+          content_html: escapeHtml(reply),
+          status: "sent",
+          client_message_id: "ai_" + crypto.randomUUID(),
+        })
+        return
+      }
+      // متن آزاد وسط مسیر → ادامه می‌پایید و پرامپت کوتاهعمال می‌شود
+    }
+
+    const keywords = extractKeywords(customerText)
+    const kb: any = scope.resolve(KB_MODULE)
+    const docs = await searchKbByKeywords(kb, keywords, 5)
+
+    let systemPrompt: string
+    if (consultMeta) {
+      systemPrompt = buildFreeTextConsultPrompt(consultMeta.step, docs)
+    } else if (docs.length === 0) {
+      const reply = buildFallbackReply(customerText)
+      await chat.createChatMessages({
+        conversation_id: conversationId,
+        role: "operator",
+        content: reply,
+        content_html: escapeHtml(reply),
+        status: "sent",
+        client_message_id: "ai_" + crypto.randomUUID(),
+      })
+      AI_FAIL_COUNT.set(
+        conversationId,
+        (AI_FAIL_COUNT.get(conversationId) || 0) + 1
+      )
+      return
+    } else {
+      systemPrompt = buildSystemPrompt(settings, docs)
+    }
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 20000)
+    let res: Response
+    try {
+      res = await fetch(
+        process.env.AI_BASE_URL + "/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + process.env.AI_API_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: process.env.AI_MODEL,
+            max_tokens: settings?.max_tokens ?? 500,
+            temperature: settings?.temperature ?? 0.7,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: customerText },
+            ],
+          }),
+          signal: controller.signal,
+        }
+      )
+    } finally {
+      clearTimeout(timeout)
+    }
+
+    if (!res.ok) {
+      throw new Error("AI responded " + res.status)
+    }
+    const data = await res.json()
+    const reply: string =
+      data.choices?.[0]?.message?.content ?? STORE_RETURN_REPLY
+
+    await chat.createChatMessages({
+      conversation_id: conversationId,
+      role: "operator",
+      content: reply,
+      content_html: escapeHtml(reply),
+      status: "sent",
+      client_message_id: "ai_" + crypto.randomUUID(),
+    })
+
+    AI_FAIL_COUNT.delete(conversationId)
+
+    const usage = data.usage
+    if (usage) {
+      try {
+        await chat.recordAiUsage?.({
+          conversation_id: conversationId,
+          prompt_tokens: usage.prompt_tokens ?? 0,
+          completion_tokens: usage.completion_tokens ?? 0,
+          total_tokens: usage.total_tokens ?? 0,
+        })
+      } catch {
+        // نادیده گرفتن
+      }
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    console.error("[ai-responder] خطا:", msg)
+
+    const fails = (AI_FAIL_COUNT.get(conversationId) || 0) + 1
+    AI_FAIL_COUNT.set(conversationId, fails)
+    if (fails >= 2) {
+      try {
+        await chat.createChatMessages({
+          conversation_id: conversationId,
+          role: "operator",
+          content:
+            "ارتباط با مشکل مواجه شده است. اپراتور به‌زودی به شما پاسخ می‌دهد.",
+          content_html: escapeHtml(
+            "ارتباط با مشکل مواجه شده است. اپراتور به‌زودی به شما پاسخ می‌دهد."
+          ),
+          status: "sent",
+          client_message_id: "ai_" + crypto.randomUUID(),
+        })
+      } catch {
+        // نادیده گرفتن
+      }
+    }
+  }
+}

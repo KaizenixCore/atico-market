@@ -1,0 +1,122 @@
+"use client";
+
+import { useState } from "react";
+import { Mail, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
+
+export default function Newsletter() {
+  const [phone, setPhone] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [message, setMessage] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!agreed) {
+      setStatus("error");
+      setMessage("لطفاً قوانین و شرایط استفاده را بپذیرید");
+      return;
+    }
+
+    setStatus("loading");
+    try {
+      const res = await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        setStatus("success");
+        setMessage(data.message);
+        setPhone("");
+      } else {
+        setStatus("error");
+        setMessage(data.error || "خطا در ثبت‌نام");
+      }
+    } catch {
+      setStatus("error");
+      setMessage("خطای شبکه. لطفاً دوباره تلاش کنید.");
+    }
+  };
+
+  return (
+    <section className="bg-[#1a2744] mx-auto max-w-[1440px] my-3 rounded-xl overflow-hidden">
+      <div className="p-6 lg:p-10">
+        <div className="flex flex-col lg:flex-row items-center gap-8">
+          {/* Email icon */}
+          <div className="flex-shrink-0 hidden lg:flex w-20 h-20 rounded-2xl bg-[#f47b20] items-center justify-center">
+            <Mail size={36} className="text-white" />
+          </div>
+
+          {/* Content */}
+          <div className="flex-1 text-right w-full">
+            <h2 className="text-white text-xl font-bold mb-1">
+              از انتخاب‌های تازه و پیشنهادهای ویژه باخبر شوید
+            </h2>
+            <p className="text-white/70 text-sm mb-5">
+              با عضویت در خبرنامه، جدیدترین محصولات و تخفیف‌ها را دریافت کنید.
+            </p>
+
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <div className="flex gap-3">
+                <button
+                  type="submit"
+                  disabled={status === "loading"}
+                  className="flex-shrink-0 bg-[#f47b20] hover:bg-[#e06a10] disabled:opacity-70 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors flex items-center gap-2"
+                >
+                  {status === "loading" ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : null}
+                  خبرم کن
+                </button>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="شماره موبایل خود را وارد کنید"
+                  className="flex-1 bg-white/10 text-white placeholder-white/40 border border-white/20 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-[#f47b20] text-right"
+                  dir="rtl"
+                  disabled={status === "loading"}
+                />
+              </div>
+
+              {/* Checkbox */}
+              <label className="flex items-center gap-2 cursor-pointer justify-end">
+                <span className="text-white/60 text-xs">
+                  با عضویت در خبرنامه، قوانین و شرایط استفاده را می‌پذیرم.
+                </span>
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="w-4 h-4 rounded border-white/30 accent-[#f47b20]"
+                />
+              </label>
+
+              {/* Status message */}
+              {status === "success" && (
+                <div className="flex items-center gap-2 text-green-400 text-sm justify-end">
+                  <CheckCircle size={16} />
+                  <span>{message}</span>
+                </div>
+              )}
+              {status === "error" && (
+                <div className="flex items-center gap-2 text-red-400 text-sm justify-end">
+                  <AlertCircle size={16} />
+                  <span>{message}</span>
+                </div>
+              )}
+            </form>
+          </div>
+
+          {/* Mobile icon */}
+          <div className="flex-shrink-0 lg:hidden w-14 h-14 rounded-2xl bg-[#f47b20] flex items-center justify-center">
+            <Mail size={26} className="text-white" />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,167 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import { ChevronLeft, ChevronRight, Star, BadgeCheck } from "lucide-react";
+import { testimonials } from "@modules/home/data/atico-home-data";
+
+function StarRating({ rating }: { rating: number }) {
+  return (
+    <div className="flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((s) => (
+        <Star
+          key={s}
+          size={14}
+          className={s <= rating ? "text-[#f4a820] fill-[#f4a820]" : "text-gray-200 fill-gray-200"}
+        />
+      ))}
+    </div>
+  );
+}
+
+export default function Testimonials() {
+  const [current, setCurrent] = useState(0);
+
+  const prev = () => setCurrent((current - 1 + testimonials.length) % testimonials.length);
+  const next = () => setCurrent((current + 1) % testimonials.length);
+
+  const testimonial = testimonials[current];
+
+  return (
+    <section className="bg-white rounded-xl shadow-sm mx-auto max-w-[1440px] my-3 overflow-hidden">
+      {/* Header */}
+      <div className="px-6 py-4 border-b border-gray-50">
+        <h2 className="text-lg font-bold text-[#1a2744]">نظر مشتریان</h2>
+      </div>
+
+      {/* Desktop: multi-card slider */}
+      <div className="hidden lg:block relative px-4 py-5">
+        <button
+          onClick={prev}
+          className="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 bg-white border border-gray-200 rounded-full flex items-center justify-center hover:border-[#f47b20] hover:text-[#f47b20] shadow-sm transition-colors"
+          aria-label="قبلی"
+        >
+          <ChevronRight size={18} />
+        </button>
+
+        <div className="flex gap-4 px-6">
+          {[0, 1, 2].map((offset) => {
+            const t = testimonials[(current + offset) % testimonials.length];
+            return (
+              <div key={t.id} className="flex-1 border border-gray-100 rounded-xl p-4">
+                <div className="flex items-start gap-3">
+                  {/* Avatar */}
+                  <div className="relative w-12 h-12 rounded-full overflow-hidden flex-shrink-0 border-2 border-gray-100">
+                    <Image src={t.avatar} alt={t.name} fill className="object-cover" sizes="48px" />
+                  </div>
+                  {/* Info */}
+                  <div className="flex-1 text-right">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] text-gray-400">{t.date}</span>
+                      <div>
+                        <p className="text-sm font-bold text-[#1a2744]">{t.name}</p>
+                        {t.verified && (
+                          <div className="flex items-center gap-1 justify-end">
+                            <span className="text-[10px] text-green-600">خریدار تأییدشده</span>
+                            <BadgeCheck size={12} className="text-green-500" />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mb-2">محصول: {t.product}</p>
+                    <StarRating rating={t.rating} />
+                    <p className="text-xs text-gray-600 mt-2 leading-relaxed">{t.text}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <button
+          onClick={next}
+          className="absolute left-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 bg-white border border-gray-200 rounded-full flex items-center justify-center hover:border-[#f47b20] hover:text-[#f47b20] shadow-sm transition-colors"
+          aria-label="بعدی"
+        >
+          <ChevronLeft size={18} />
+        </button>
+
+        {/* Dots */}
+        <div className="flex items-center justify-center gap-2 mt-4">
+          {testimonials.map((_, i) => (
+            <button
+              key={i}
+              onClick={() => setCurrent(i)}
+              className={`rounded-full transition-all ${
+                i === current ? "w-5 h-2 bg-[#f47b20]" : "w-2 h-2 bg-gray-200"
+              }`}
+              aria-label={`نظر ${i + 1}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Mobile: single card slider */}
+      <div className="lg:hidden px-4 py-5">
+        <div className="relative">
+          <button
+            onClick={prev}
+            className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 bg-white border border-gray-200 rounded-full flex items-center justify-center shadow-sm"
+            aria-label="قبلی"
+          >
+            <ChevronRight size={16} />
+          </button>
+
+          <div className="mx-10 border border-gray-100 rounded-xl p-4">
+            <div className="flex items-start gap-3">
+              {/* Avatar */}
+              <div className="relative w-12 h-12 rounded-full overflow-hidden flex-shrink-0 border-2 border-gray-100">
+                <Image src={testimonial.avatar} alt={testimonial.name} fill className="object-cover" sizes="48px" />
+              </div>
+              {/* Info */}
+              <div className="flex-1 text-right">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] text-gray-400">{testimonial.date}</span>
+                  <div>
+                    <p className="text-sm font-bold text-[#1a2744]">{testimonial.name}</p>
+                    {testimonial.verified && (
+                      <div className="flex items-center gap-1 justify-end">
+                        <span className="text-[10px] text-green-600">خریدار تأییدشده</span>
+                        <BadgeCheck size={11} className="text-green-500" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[11px] text-gray-500 mb-1.5">محصول: {testimonial.product}</p>
+                <StarRating rating={testimonial.rating} />
+                <p className="text-xs text-gray-600 mt-2 leading-relaxed">{testimonial.text}</p>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={next}
+            className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 bg-white border border-gray-200 rounded-full flex items-center justify-center shadow-sm"
+            aria-label="بعدی"
+          >
+            <ChevronLeft size={16} />
+          </button>
+        </div>
+
+        {/* Dots */}
+        <div className="flex items-center justify-center gap-2 mt-4">
+          {testimonials.map((_, i) => (
+            <button
+              key={i}
+              onClick={() => setCurrent(i)}
+              className={`rounded-full transition-all ${
+                i === current ? "w-5 h-2 bg-[#f47b20]" : "w-2 h-2 bg-gray-200"
+              }`}
+              aria-label={`نظر ${i + 1}`}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

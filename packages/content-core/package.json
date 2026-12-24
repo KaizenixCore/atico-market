@@ -1,0 +1,36 @@
+{
+  "name": "@atico/content-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared block registry + zod schemas for the ATICO content engine",
+  "main": "./dist/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./media-specs": {
+      "types": "./dist/media-specs.d.ts",
+      "import": "./dist/esm/media-specs.js",
+      "require": "./dist/media-specs.js",
+      "default": "./dist/media-specs.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.2",
+    "zod": "^4.4.3"
+  }
+}

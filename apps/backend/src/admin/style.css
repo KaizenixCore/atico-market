@@ -1,0 +1,59 @@
+@import url("https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100..900&display=swap");
+
+html,
+body,
+#root {
+  direction: rtl !important;
+  font-family: "Vazirmatn", sans-serif !important;
+}
+
+* {
+  font-family: "Vazirmatn", sans-serif !important;
+}
+
+body {
+  direction: rtl !important;
+  background: linear-gradient(135deg, #fff7ed, #fdf2f8, #eef2ff) !important;
+}
+
+/* تست واضح: اگر این اعمال شد یعنی CSS لود شده */
+body::before {
+  content: "پنل آتیکو مارکت";
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999999;
+  background: #e11d48;
+  color: white;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 10px 30px rgba(225, 29, 72, 0.35);
+}
+
+input,
+textarea,
+select {
+  direction: rtl !important;
+  text-align: right !important;
+}
+
+button,
+input,
+textarea,
+select {
+  border-radius: 12px !important;
+}
+
+table,
+th,
+td {
+  direction: rtl !important;
+  text-align: right !important;
+}
+
+[role="dialog"] {
+  direction: rtl !important;
+}

@@ -1,0 +1,536 @@
+#!/usr/bin/env node
+/**
+ * Atico Market installer engine.
+ *
+ * Shared by the web wizard (server.mjs), the CLI (cli.mjs) and tests.
+ * Exports: SOURCE_ROOT, DEFAULTS, preflight(), testDb(), install().
+ */
+import { gunzipSync } from "node:zlib"
+import fs from "node:fs"
+import path from "node:path"
+import os from "node:os"
+import crypto from "node:crypto"
+import { spawn, spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+export const SOURCE_ROOT = path.resolve(HERE, "..", "..")
+export const INSTALLER_DIR = path.resolve(HERE)
+export const SEED_DB = path.join(INSTALLER_DIR, "demo.sql.gz")
+
+export const DEFAULTS = {
+  dir: SOURCE_ROOT,
+  mode: "production", // "production" | "dev"
+  seed: true,
+  dbHost: "127.0.0.1",
+  dbPort: Number(process.env.ATICO_PGPORT || 5432),
+  dbSuperUser: "postgres",
+  dbSuperPass: "",
+  dbName: "atico_market",
+  dbUser: "atico",
+  dbPass: "", // filled with random if empty
+  siteUrl: "http://127.0.0.1:8000",
+  backendUrl: "http://127.0.0.1:9000",
+  adminUrl: "http://127.0.0.1:3001/atico-secure-2026",
+  adminEmail: "admin@atico.com",
+  adminPass: "",
+  domain: "",
+  https: false,
+  storeName: "آتیکو مارکت",
+}
+
+function rndHex(n) { return crypto.randomBytes(n).toString("hex") }
+
+function escSql(s) { return String(s).replace(/'/g, "''") }
+
+function parseUrl(u) {
+  try { return new URL(u) } catch { return null }
+}
+function portOf(u, fallback) {
+  const x = parseUrl(u); if (!x) return fallback
+  return x.port ? Number(x.port) : fallback
+}
+function originOf(u) { const x = parseUrl(u); return x ? x.origin : u }
+
+export function normalizeConfig(raw = {}) {
+  const cfg = { ...DEFAULTS, ...raw }
+  if (!cfg.dir) cfg.dir = SOURCE_ROOT
+  if (process.env.ATICO_PG_ADMIN_PASSWORD) {
+    Object.assign(cfg,{dbHost:"127.0.0.1",dbPort:DEFAULTS.dbPort,dbSuperUser:"postgres",dbSuperPass:process.env.ATICO_PG_ADMIN_PASSWORD})
+  }
+  cfg.domain = String(cfg.domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+  cfg.https = cfg.https === true || cfg.https === "true" || cfg.https === "on"
+  cfg.storeName = String(cfg.storeName ?? DEFAULTS.storeName).trim()
+  if (cfg.domain) {
+    const scheme = cfg.https ? "https" : "http"
+    cfg.siteUrl = `${scheme}://${cfg.domain}`
+    cfg.backendUrl = cfg.siteUrl
+    cfg.adminUrl = `${cfg.siteUrl}/atico-secure-2026`
+  }
+  if (!cfg.dbPass) cfg.dbPass = rndHex(20)
+  cfg.backendPort = portOf(cfg.backendUrl, 9000)
+  cfg.storefrontPort = portOf(cfg.siteUrl, 8000)
+  cfg.adminPort = portOf(cfg.adminUrl.replace(/\/atico-secure-2026\/?$/, ""), 3001)
+  cfg.siteOrigin = originOf(cfg.siteUrl)
+  cfg.backendOrigin = originOf(cfg.backendUrl)
+  cfg.adminOrigin = originOf(cfg.adminUrl)
+  return cfg
+}
+
+function publicConfig(cfg) {
+  const { dbSuperPass, dbPass, adminPass, ...safe } = cfg
+  return safe
+}
+
+function redactSecrets(value, cfg) {
+  let text = String(value ?? "")
+  for (const secret of [cfg.dbSuperPass, cfg.dbPass, cfg.adminPass]) {
+    if (typeof secret === "string" && secret.length >= 4) text = text.split(secret).join("[redacted]")
+  }
+  return text
+}
+
+function validateConfig(cfg) {
+  const identifier = /^[a-z_][a-z0-9_]{0,62}$/i
+  const hostRe = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i
+  if (cfg.domain && !(hostRe.test(cfg.domain) || /^(\d{1,3}\.){3}\d{1,3}$/.test(cfg.domain))) throw new Error("دامنهٔ فروشگاه نامعتبر است؛ مثلاً arman.atico.com")
+  if (typeof cfg.storeName !== "string" || cfg.storeName.length < 2 || cfg.storeName.length > 80 || /[\0\r\n]/.test(cfg.storeName)) throw new Error("نام فروشگاه باید بین ۲ تا ۸۰ نویسه و بدون نویسهٔ کنترلی باشد")
+  if (!identifier.test(String(cfg.dbName)) || !identifier.test(String(cfg.dbUser)) || !identifier.test(String(cfg.dbSuperUser))) {
+    throw new Error("نام دیتابیس و کاربر باید فقط حروف لاتین، عدد و زیرخط داشته باشد")
+  }
+  if (!Number.isInteger(Number(cfg.dbPort)) || Number(cfg.dbPort) < 1 || Number(cfg.dbPort) > 65535) throw new Error("پورت دیتابیس نامعتبر است")
+  if (!/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/i.test(String(cfg.dbHost))) throw new Error("نام میزبان دیتابیس نامعتبر است")
+  for (const password of [cfg.dbSuperPass, cfg.dbPass]) {
+    if (typeof password !== "string" || password.length > 1024 || /[\0\r\n]/.test(password)) throw new Error("رمز دیتابیس نامعتبر است")
+  }
+  if (cfg.dbPass.length < 14) throw new Error("رمز کاربر دیتابیس باید دست‌کم ۱۴ نویسه باشد")
+  if (!new Set(["production", "dev"]).has(cfg.mode)) throw new Error("حالت نصب نامعتبر است")
+  for (const field of ["siteUrl", "backendUrl", "adminUrl"]) {
+    const u = parseUrl(cfg[field])
+    const input = cfg[field]
+    const pathAllowed = u && (u.pathname === "/" || (field === "adminUrl" && /^\/atico-secure-2026\/?$/.test(u.pathname)))
+    if (typeof input !== "string" || /[\s\\$#]/.test(input) || !u || !pathAllowed || u.search || !["http:", "https:"].includes(u.protocol) || u.username || u.password) throw new Error(`آدرس ${field} نامعتبر است`)
+  }
+  if (typeof cfg.adminPass !== "string" || cfg.adminPass.length < 14 || cfg.adminPass.length > 128 || /[\0\r\n]/.test(cfg.adminPass)) throw new Error("رمز مدیر باید ۱۴ تا ۱۲۸ نویسه و بدون نویسهٔ کنترلی باشد")
+  if (typeof cfg.adminEmail !== "string" || cfg.adminEmail.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(cfg.adminEmail)) throw new Error("ایمیل مدیر نامعتبر است")
+}
+
+function logStep(hooks, name, status, detail) {
+  if (hooks?.onStep) hooks.onStep({ name, status, detail, ts: Date.now() })
+}
+
+function emitLog(hooks, line) {
+  if (hooks?.onLog) hooks.onLog(String(line))
+}
+
+function run(cmd, args, opts = {}) {
+  // synchronous-ish spawn with streaming; returns {code, stdout, stderr}
+  return new Promise((resolve) => {
+    const { cwd, env, hooks, input } = opts
+    emitLog(hooks, `$ ${cmd} ${args.join(" ")}`)
+    const { ATICO_PG_ADMIN_PASSWORD, ...childEnv } = process.env
+    const child = spawn(cmd, args, { cwd, env: { ...childEnv, ...(env || {}) }, stdio: ["pipe", "pipe", "pipe"] })
+    let stdout = "", stderr = ""
+    child.stdout.on("data", (d) => { const s = d.toString(); stdout += s; for (const l of s.split(/\n/)) if (l.trim()) emitLog(hooks, l) })
+    child.stderr.on("data", (d) => { const s = d.toString(); stderr += s; for (const l of s.split(/\n/)) if (l.trim()) emitLog(hooks, l) })
+    if (input != null) { child.stdin.write(input); child.stdin.end() } else { child.stdin.end() }
+    child.on("close", (code) => resolve({ code: code ?? -1, stdout, stderr }))
+    child.on("error", (e) => { emitLog(hooks, `spawn error: ${e.message}`); resolve({ code: -1, stdout, stderr: e.message }) })
+  })
+}
+
+function psqlArgs(cfg, user, pass, db, extra = []) {
+  return ["-X", "-w", "-h", cfg.dbHost, "-p", String(cfg.dbPort), "-U", user, "-d", db, ...extra]
+}
+
+export async function preflight(cfgRaw) {
+  const cfg = normalizeConfig(cfgRaw)
+  const errors = []
+  try { validateConfig(cfg) } catch (e) { errors.push(e.message) }
+  // node version
+  const nodeMajor = Number(process.versions.node.split(".")[0])
+  if (nodeMajor < 20) errors.push(`Node.js >=20 required (found ${process.versions.node})`)
+  // npm
+  const npm = spawnSync("npm", ["--version"], { encoding: "utf8" })
+  if (npm.status !== 0) errors.push("npm not found")
+  // psql
+  const psql = spawnSync("psql", ["--version"], { encoding: "utf8" })
+  if (psql.status !== 0) errors.push("psql not found")
+  const pgDump = spawnSync("pg_dump", ["--version"], { encoding: "utf8" })
+  if (pgDump.status !== 0) errors.push("pg_dump not found")
+  // disk space
+  try {
+    const st = fs.statfsSync(cfg.dir || os.homedir())
+    const freeGB = (st.bavail * st.bsize) / 1024 / 1024 / 1024
+    if (freeGB < 2) errors.push(`Not enough free disk space (need >=2GB, have ${freeGB.toFixed(1)}GB)`)
+  } catch (e) {
+    // statfs may not exist on some fs; skip
+  }
+  const target = path.resolve(cfg.dir)
+  if (target === SOURCE_ROOT && ["apps/backend/.env", "apps/admin/.env", "apps/storefront/.env.local"].some(f => fs.existsSync(path.join(target, f)))) {
+    errors.push("این نسخه تنظیمات فعال دارد. نصب را از یک کپی تازه اجرا کنید.")
+  }
+  const net = await import("node:net")
+  const ports = [cfg.backendPort, cfg.storefrontPort, cfg.adminPort]
+  if (new Set(ports).size !== 3) errors.push("سه سرویس باید پورت متفاوت داشته باشند")
+  for (const port of ports) {
+    const free = await new Promise(resolve => {
+      const probe = net.createServer()
+      probe.once("error", () => resolve(false))
+      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)))
+    })
+    if (!free) errors.push(`پورت ${port} در حال استفاده است`)
+  }
+  // source root
+  if (!fs.existsSync(path.join(SOURCE_ROOT, "package.json"))) errors.push(`Source root missing: ${SOURCE_ROOT}`)
+  if (cfg.seed && !fs.existsSync(SEED_DB)) errors.push(`Seed DB dump missing: ${SEED_DB}`)
+  if (cfg.domain) {
+    if (spawnSync("nginx", ["-v"], { encoding: "utf8" }).status !== 0) errors.push("nginx not found")
+    if (typeof process.getuid === "function" && process.getuid() !== 0 && spawnSync("sudo", ["-n", "true"]).status !== 0) {
+      errors.push("برای تنظیم دامنه و وب‌سرور به دسترسی sudo نیاز است. نصاب را از install.sh در ترمینال اجرا کن تا دسترسی داده شود.")
+    }
+    if (cfg.https && spawnSync("certbot", ["--version"], { encoding: "utf8" }).status !== 0) errors.push("certbot not found")
+  }
+  return { ok: errors.length === 0, errors, cfg: publicConfig(cfg) }
+}
+
+export async function testDb(cfgRaw) {
+  const cfg = normalizeConfig(cfgRaw)
+  try { validateConfig(cfg) } catch (e) { return { ok:false, error:e.message } }
+  const r = await run("psql", psqlArgs(cfg, cfg.dbSuperUser, cfg.dbSuperPass, "postgres", ["-tAc", "SELECT 1;"]), { env: { PGPASSWORD: cfg.dbSuperPass } })
+  if (r.code !== 0) return { ok: false, error: "اتصال دیتابیس برقرار نشد؛ میزبان، کاربر و رمز را بررسی کنید", cfg: publicConfig(cfg) }
+  return { ok: (r.stdout || "").trim().includes("1"), cfg: publicConfig(cfg) }
+}
+
+export async function install(cfgRaw, hooks = {}) {
+  const cfg = normalizeConfig(cfgRaw)
+  const callbacks = hooks
+  hooks = {
+    onStep: (event) => callbacks?.onStep?.({ ...event, detail: event.detail ? redactSecrets(event.detail, cfg) : undefined }),
+    onLog: (line) => callbacks?.onLog?.(redactSecrets(line, cfg)),
+  }
+  const steps = []
+  const step = async (name, fn) => {
+    logStep(hooks, name, "running")
+    emitLog(hooks, `\n===== ${name} =====`)
+    try {
+      const res = await fn()
+      if (res && res.ok === false) throw new Error(res.error || name + " failed")
+      logStep(hooks, name, "done")
+      steps.push({ name, status: "done" })
+      return res
+    } catch (e) {
+      logStep(hooks, name, "failed", e.message)
+      steps.push({ name, status: "failed", error: e.message })
+      throw e
+    }
+  }
+
+  try {
+    // 1. preflight
+    await step("preflight", async () => {
+      const p = await preflight(cfg)
+      if (!p.ok) throw new Error(p.errors.join("; "))
+      return { ok: true }
+    })
+
+    // 2. copy source if needed
+    await step("copy-source", async () => {
+      const target = path.resolve(cfg.dir)
+      if (target === SOURCE_ROOT) { emitLog(hooks, "Using source in place."); return { ok: true } }
+      if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true })
+      const targetStat = fs.lstatSync(target)
+      if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) throw new Error("مسیر مقصد باید پوشهٔ واقعی باشد، نه پیوند یا فایل")
+      const entries = fs.readdirSync(target)
+      if (entries.length > 0) throw new Error("مسیر مقصد خالی نیست؛ برای جلوگیری از بازنویسی، مسیر خالی انتخاب کنید")
+      const archive = spawnSync("git", ["-C", SOURCE_ROOT, "archive", "HEAD"], { maxBuffer: 512 * 1024 * 1024 })
+      if (archive.status !== 0) throw new Error("تهیه نسخه از فایل‌های ثبت‌شده در Git ناموفق بود")
+      const unpack = spawnSync("tar", ["-xf", "-", "-C", target], { input: archive.stdout })
+      if (unpack.status !== 0) throw new Error("استخراج سورس ناموفق بود")
+      return { ok: true }
+    })
+
+    const ROOT = path.resolve(cfg.dir)
+
+    // 5. npm install
+    await step("npm-install", async () => {
+      const r = await run("npm", ["ci", "--include=dev", "--prefer-offline", "--no-audit", "--no-fund"], { cwd: ROOT, hooks })
+      if (r.code !== 0) throw new Error("npm install failed")
+      const core = await run("npm", ["run","build","-w","@atico/content-core"], { cwd: ROOT, hooks })
+      if (core.code !== 0) throw new Error("content-core build failed")
+      return { ok: true }
+    })
+
+    // 3. create role + db + import seed
+    await step("database", async () => {
+      if (cfg.seed && !fs.existsSync(SEED_DB)) throw new Error("seed dump missing")
+      const check = await run("psql", psqlArgs(cfg, cfg.dbSuperUser, cfg.dbSuperPass, "postgres", ["-tAc", `SELECT 1 FROM pg_database WHERE datname='${escSql(cfg.dbName)}'`]), { env: { PGPASSWORD: cfg.dbSuperPass } })
+      if (check.code !== 0) throw new Error("بررسی دیتابیس ناموفق بود؛ عملیات نصب متوقف شد")
+      const databaseAlreadyExists = (check.stdout || "").trim().includes("1")
+      if (databaseAlreadyExists) throw new Error("نام دیتابیس تازه انتخاب کنید")
+      if (cfg.dbUser === cfg.dbSuperUser) throw new Error("کاربر برنامه باید مجزا باشد")
+      const roleSql = `CREATE ROLE "${cfg.dbUser}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${escSql(cfg.dbPass)}';`
+      const r1 = await run("psql", psqlArgs(cfg, cfg.dbSuperUser, cfg.dbSuperPass, "postgres", ["-v", "ON_ERROR_STOP=1"]), { env: { PGPASSWORD: cfg.dbSuperPass }, input: roleSql })
+      if (r1.code !== 0) throw new Error("role create failed: " + (r1.stderr || r1.stdout))
+
+      if (!databaseAlreadyExists) {
+        const cdb = await run("psql", psqlArgs(cfg, cfg.dbSuperUser, cfg.dbSuperPass, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", `CREATE DATABASE "${cfg.dbName}" OWNER "${cfg.dbUser}"`]), { env: { PGPASSWORD: cfg.dbSuperPass } })
+        if (cdb.code !== 0) throw new Error("db create failed: " + (cdb.stderr || cdb.stdout))
+      }
+
+      if (cfg.seed) {
+        // import dump as app user
+        const imp = await run("psql", psqlArgs(cfg, cfg.dbUser, cfg.dbPass, cfg.dbName, ["--single-transaction", "-v", "ON_ERROR_STOP=1"]), { env: { PGPASSWORD: cfg.dbPass }, input: gunzipSync(fs.readFileSync(SEED_DB)).toString("utf8").replaceAll("http://127.0.0.1:9000/static/", cfg.backendOrigin + "/static/") })
+        if (imp.code !== 0) throw new Error("seed import failed: " + (imp.stderr || imp.stdout).slice(-500))
+      } else {
+        // run migrations
+        const mig = await run("npx", ["medusa", "db:migrate"], { cwd: path.join(ROOT, "apps", "backend"), env: { DATABASE_URL: `postgres://${encodeURIComponent(cfg.dbUser)}:${encodeURIComponent(cfg.dbPass)}@${cfg.dbHost}:${cfg.dbPort}/${encodeURIComponent(cfg.dbName)}` } })
+        if (mig.code !== 0) throw new Error("migrate failed: " + (mig.stderr || mig.stdout).slice(-500))
+      }
+      const brandSql = `UPDATE site_setting SET site_title='${escSql(cfg.storeName)}', updated_at=now() WHERE deleted_at IS NULL; UPDATE store SET name='${escSql(cfg.storeName)}', updated_at=now() WHERE deleted_at IS NULL;`
+      const brand = await run("psql", psqlArgs(cfg, cfg.dbUser, cfg.dbPass, cfg.dbName, ["-1", "-v", "ON_ERROR_STOP=1"]), { env: { PGPASSWORD: cfg.dbPass }, input: brandSql })
+      if (brand.code !== 0) throw new Error("ثبت نام فروشگاه ناموفق بود: " + (brand.stderr || brand.stdout).slice(-300))
+      return { ok: true }
+    })
+
+    // 4. write env files
+    await step("env", async () => {
+      const backendEnvPath = path.join(ROOT, "apps", "backend", ".env")
+      const adminEnvPath = path.join(ROOT, "apps", "admin", ".env")
+      const storefrontEnvPath = path.join(ROOT, "apps", "storefront", ".env.local")
+
+      // Start only from tracked, secret-free examples; never import a private seed env.
+      const backendTemplatePath = path.join(SOURCE_ROOT, "apps", "backend", ".env.example")
+      if (!fs.existsSync(backendTemplatePath)) throw new Error("backend .env.example is missing")
+      const backendTemplate = fs.readFileSync(backendTemplatePath, "utf8")
+
+      const publishableKey = "pk_" + rndHex(32)
+      const keyId = "apk_" + rndHex(16)
+      const keySql = `INSERT INTO api_key(id,token,salt,redacted,title,type,created_by) VALUES ('${keyId}','${publishableKey}','','pk_…','Storefront','publishable','installer');
+        INSERT INTO publishable_api_key_sales_channel(id,publishable_key_id,sales_channel_id)
+        SELECT 'pksc_' || gen_random_uuid(), '${keyId}', id FROM sales_channel WHERE deleted_at IS NULL;`
+      const keyResult = await run("psql", psqlArgs(cfg,cfg.dbUser,cfg.dbPass,cfg.dbName,["-1","-v","ON_ERROR_STOP=1"]), {env:{PGPASSWORD:cfg.dbPass},input:keySql})
+      if (keyResult.code !== 0) throw new Error("ساخت کلید عمومی فروشگاه ناموفق بود")
+      const jwt = rndHex(32), cookie = rndHex(32), mfa = rndHex(32), reval = rndHex(32)
+      const dbUrl = `postgres://${encodeURIComponent(cfg.dbUser)}:${encodeURIComponent(cfg.dbPass)}@${cfg.dbHost}:${cfg.dbPort}/${encodeURIComponent(cfg.dbName)}`
+      const storeCors = [cfg.siteOrigin, "http://localhost:" + cfg.storefrontPort, "http://127.0.0.1:" + cfg.storefrontPort].join(",")
+      const adminCors = [cfg.adminOrigin, "http://localhost:" + cfg.adminPort, "http://127.0.0.1:" + cfg.adminPort].join(",")
+      const authCors = [cfg.siteOrigin, cfg.adminOrigin, "http://localhost:" + cfg.storefrontPort, "http://127.0.0.1:" + cfg.storefrontPort, "http://localhost:" + cfg.adminPort, "http://127.0.0.1:" + cfg.adminPort].join(",")
+
+      // build backend env from template overriding keys
+      const overrides = {
+        NODE_ENV: cfg.mode === "production" ? "production" : "development",
+        DATABASE_URL: dbUrl,
+        HOST: "127.0.0.1",
+        STORE_CORS: storeCors,
+        ADMIN_CORS: adminCors,
+        AUTH_CORS: authCors,
+        STOREFRONT_URL: cfg.siteUrl,
+        MEDUSA_BACKEND_URL: cfg.backendUrl,
+        TELEGRAM_SECRETS_KEY: rndHex(32),
+        RELAY_SECRET: rndHex(32),
+        STOREFRONT_REVALIDATE_URL: cfg.siteUrl.replace(/\/$/, "") + "/api/revalidate",
+        CONTENT_REVALIDATE_SECRET: reval,
+        MEDIA_PUBLIC_BASE: cfg.backendUrl,
+        JWT_SECRET: jwt,
+        COOKIE_SECRET: cookie,
+        AUTH_MFA_ENCRYPTION_KEY: mfa,
+        MEDUSA_ADMIN_ONBOARDING_NEXTJS_DIRECTORY: path.join(ROOT, "apps", "admin"),
+      }
+      let backendEnv = backendTemplate
+      // remove HOST if duplicate? just set
+      for (const [k, v] of Object.entries(overrides)) {
+        const re = new RegExp(`^${k}=.*$`, "m")
+        if (re.test(backendEnv)) backendEnv = backendEnv.replace(re, `${k}=${v}`)
+        else backendEnv += `\n${k}=${v}`
+      }
+      // ensure HOST present
+      if (!/^HOST=/m.test(backendEnv)) backendEnv += `\nHOST=127.0.0.1`
+      fs.writeFileSync(backendEnvPath, backendEnv, { mode: 0o600 })
+      fs.chmodSync(backendEnvPath, 0o600)
+      emitLog(hooks, "wrote " + backendEnvPath)
+
+      // Admin/storefront examples contain placeholders only, never private seed values.
+      let adminTemplate = fs.readFileSync(path.join(SOURCE_ROOT, "apps", "admin", ".env.example"), "utf8")
+      adminTemplate = adminTemplate.replace(/^VITE_MEDUSA_BACKEND_URL=.*$/m, `VITE_MEDUSA_BACKEND_URL=${cfg.backendUrl}`)
+      if (publishableKey) adminTemplate = adminTemplate.replace(/^VITE_MEDUSA_PUBLISHABLE_KEY=.*$/m, `VITE_MEDUSA_PUBLISHABLE_KEY=${publishableKey}`)
+      adminTemplate = adminTemplate.replace(/^VITE_STOREFRONT_URL=.*$/m, `VITE_STOREFRONT_URL=${cfg.siteUrl}`)
+      fs.writeFileSync(adminEnvPath, adminTemplate, { mode: 0o600 })
+      fs.chmodSync(adminEnvPath, 0o600)
+
+      // storefront env
+      let sfTemplate = fs.readFileSync(path.join(SOURCE_ROOT, "apps", "storefront", ".env.example"), "utf8")
+      if (publishableKey) sfTemplate = sfTemplate.replace(/^NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=.*$/m, `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=${publishableKey}`)
+      sfTemplate = sfTemplate.replace(/^NEXT_PUBLIC_MEDUSA_BACKEND_URL=.*$/m, `NEXT_PUBLIC_MEDUSA_BACKEND_URL=${cfg.backendUrl}`)
+      sfTemplate = sfTemplate.replace(/^NEXT_PUBLIC_BASE_URL=.*$/m, `NEXT_PUBLIC_BASE_URL=${cfg.siteUrl}`)
+      // NODE_ENV
+      sfTemplate = sfTemplate.replace(/^NODE_ENV=.*$/m, `NODE_ENV=${cfg.mode === "production" ? "production" : "development"}`)
+      // content revalidate secret
+      if (/^CONTENT_REVALIDATE_SECRET=/m.test(sfTemplate)) sfTemplate = sfTemplate.replace(/^CONTENT_REVALIDATE_SECRET=.*$/m, `CONTENT_REVALIDATE_SECRET=${reval}`)
+      else sfTemplate += `\nCONTENT_REVALIDATE_SECRET=${reval}`
+      // MEDUSA_BACKEND_URL (server side)
+      if (/^MEDUSA_BACKEND_URL=/m.test(sfTemplate)) sfTemplate = sfTemplate.replace(/^MEDUSA_BACKEND_URL=.*$/m, `MEDUSA_BACKEND_URL=http://127.0.0.1:${cfg.backendPort}`)
+      fs.writeFileSync(storefrontEnvPath, sfTemplate, { mode: 0o600 })
+      fs.chmodSync(storefrontEnvPath, 0o600)
+
+      // runtime.conf
+      const runtimeConf = `MODE=${cfg.mode}\nBACKEND_PORT=${cfg.backendPort}\nSTOREFRONT_PORT=${cfg.storefrontPort}\nADMIN_PORT=${cfg.adminPort}\n`
+      fs.writeFileSync(path.join(ROOT, "deploy", "runtime.conf"), runtimeConf)
+
+      // state.json (no secrets)
+      const state = {
+        installedAt: new Date().toISOString(),
+        mode: cfg.mode,
+        dir: ROOT,
+        dbName: cfg.dbName,
+        dbUser: cfg.dbUser,
+        urls: { site: cfg.siteUrl, backend: cfg.backendUrl, admin: cfg.adminUrl },
+        seed: cfg.seed,
+        domain: cfg.domain || null,
+        https: !!cfg.https,
+        storeName: cfg.storeName,
+      }
+      fs.mkdirSync(path.join(ROOT, "deploy", "installer"), { recursive: true })
+      fs.writeFileSync(path.join(ROOT, "deploy", "installer", "state.json"), JSON.stringify(state, null, 2))
+
+      return { ok: true, publishableKey }
+    })
+
+    // 6. build if production
+    if (cfg.mode === "production") {
+      await step("build-backend", async () => {
+        const r = await run("npm", ["run", "build", "--workspace", "@dtc/backend"], { cwd: ROOT, hooks })
+        if (r.code !== 0) throw new Error("backend build failed")
+        const built = path.join(ROOT,"apps/backend/.medusa/server")
+        fs.symlinkSync("../../.env",path.join(built,".env"))
+        fs.symlinkSync("../../static",path.join(built,"static"))
+        const started = await run("bash",[path.join(ROOT,"deploy/start-services.sh"),"--backend-only"],{cwd:ROOT,hooks})
+        if (started.code !== 0) throw new Error("Backend failed to start before storefront build")
+        return { ok: true }
+      })
+      await step("build-storefront", async () => {
+        const r = await run("npm", ["run", "build", "--workspace", "@dtc/storefront"], { cwd: ROOT, hooks })
+        if (r.code !== 0) throw new Error("storefront build failed")
+        return { ok: true }
+      })
+      await step("build-admin", async () => {
+        const r = await run("npm", ["run", "build", "--workspace", "react-vite-tailwind"], { cwd: ROOT, hooks })
+        if (r.code !== 0) throw new Error("admin build failed")
+        return { ok: true }
+      })
+    }
+
+    // 7. set admin password
+    await step("admin-user", async () => {
+        const mu = await run(process.execPath, [path.join(ROOT, "deploy/installer/create-admin-user.mjs")], {
+          cwd: path.join(ROOT, cfg.mode === "production" ? "apps/backend/.medusa/server" : "apps/backend"),
+          env: {
+            DATABASE_URL: `postgres://${encodeURIComponent(cfg.dbUser)}:${encodeURIComponent(cfg.dbPass)}@${cfg.dbHost}:${cfg.dbPort}/${encodeURIComponent(cfg.dbName)}`,
+            INSTALL_ADMIN_EMAIL: cfg.adminEmail,
+            INSTALL_ADMIN_PASSWORD: cfg.adminPass,
+          },
+          hooks,
+        })
+        if (mu.code !== 0) throw new Error("medusa user create failed: " + (mu.stderr || mu.stdout).slice(-500))
+      return { ok: true }
+    })
+
+    // 8. start services
+    await step("start-services", async () => {
+      const modeFlag = cfg.mode === "dev" ? "--dev" : ""
+      const args = modeFlag ? ["--dev"] : []
+      const r = await run("bash", [path.join(ROOT, "deploy", "start-services.sh"), ...args], { cwd: ROOT, hooks })
+      if (r.code !== 0) throw new Error("start services failed")
+      return { ok: true }
+    })
+
+    // 8b. reverse proxy + optional HTTPS when a domain is configured
+    await step("domain", async () => {
+      if (!cfg.domain) { emitLog(hooks, "No domain configured; skipping reverse proxy."); return { ok: true } }
+      const asRoot = typeof process.getuid === "function" && process.getuid() === 0
+      const priv = (cmd, args, opts = {}) => run(asRoot ? cmd : "sudo", asRoot ? args : ["-n", ...args], { hooks, ...opts })
+      const confName = `atico-market-${cfg.domain.replace(/[^a-z0-9.-]/gi, "_")}.conf`
+      const confPath = `/etc/nginx/conf.d/${confName}`
+      const proxyHeaders = [
+        "proxy_http_version 1.1;",
+        "proxy_set_header Host $host;",
+        "proxy_set_header X-Real-IP $remote_addr;",
+        "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+        "proxy_set_header X-Forwarded-Proto $scheme;",
+        "proxy_set_header Upgrade $http_upgrade;",
+        'proxy_set_header Connection "upgrade";',
+      ].join("\n        ")
+      const conf = `# Managed by Atico Market installer\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ${cfg.domain};\n    client_max_body_size 100m;\n\n    location = /atico-secure-2026 { return 301 /atico-secure-2026/; }\n    location /atico-secure-2026/ {\n        proxy_pass http://127.0.0.1:${cfg.adminPort};\n        ${proxyHeaders}\n    }\n    location ~ ^/(store|admin|auth|payment|torob_api|static|uploads)/ {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location = /health {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location / {\n        proxy_pass http://127.0.0.1:${cfg.storefrontPort};\n        ${proxyHeaders}\n    }\n}\n`
+      const tmp = path.join(os.tmpdir(), confName)
+      fs.writeFileSync(tmp, conf, { mode: 0o600 })
+      const cp = await priv("install", ["-m", "644", tmp, confPath])
+      try { fs.unlinkSync(tmp) } catch {}
+      if (cp.code !== 0) throw new Error("نوشتن تنظیمات وب‌سرور ناموفق بود: " + (cp.stderr || cp.stdout).slice(-300))
+      const ntest = await priv("nginx", ["-t"])
+      if (ntest.code !== 0) { await priv("rm", ["-f", confPath]); throw new Error("تنظیمات وب‌سرور نامعتبر بود: " + (ntest.stderr || ntest.stdout).slice(-300)) }
+      let rel = await priv("systemctl", ["reload", "nginx"])
+      if (rel.code !== 0) rel = await priv("nginx", ["-s", "reload"])
+      if (rel.code !== 0) rel = await priv("systemctl", ["start", "nginx"])
+      if (rel.code !== 0) throw new Error("اجرای وب‌سرور ناموفق بود: " + (rel.stderr || rel.stdout).slice(-300))
+      for (let i = 0; i < 10; i++) {
+        const probe = spawnSync("curl", ["-fsS", "-m", "5", "-H", `Host: ${cfg.domain}`, "http://127.0.0.1/ir"], { encoding: "utf8" })
+        if (probe.status === 0) break
+        await new Promise((r) => setTimeout(r, 1000))
+      }
+      emitLog(hooks, `reverse proxy configured for ${cfg.domain}`)
+      if (cfg.https) {
+        const cb = await priv("certbot", ["--nginx", "-d", cfg.domain, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", cfg.domain])
+        if (cb.code !== 0) throw new Error("گرفتن گواهی HTTPS ناموفق بود. مطمئن شو دامنه به IP همین سرور وصل است و پورت ۸۰ باز است؛ یا گزینهٔ HTTPS را خاموش کن. " + (cb.stderr || cb.stdout).slice(-300))
+        emitLog(hooks, `HTTPS certificate installed for ${cfg.domain}`)
+      }
+      return { ok: true }
+    })
+
+    // 9. verify
+    await step("verify", async () => {
+      // backend health
+      const hc = await fetchWithRetry(`http://127.0.0.1:${cfg.backendPort}/health`, 30)
+      if (!hc) throw new Error("backend health not ready")
+      if (cfg.seed) {
+        const env = fs.readFileSync(path.join(ROOT,"apps/storefront/.env.local"),"utf8")
+        const key = env.match(/^NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=(.+)$/m)?.[1]?.trim()
+        const response = await fetch(`http://127.0.0.1:${cfg.backendPort}/store/products?limit=1`, {
+          headers:{"x-publishable-api-key":key || ""},signal:AbortSignal.timeout(10000)
+        })
+        if (!response.ok || !(await response.json()).products?.length) throw new Error("کاتالوگ دمو در API فروشگاه در دسترس نیست")
+      }
+      // storefront
+      const sc = await fetchWithRetry(`http://127.0.0.1:${cfg.storefrontPort}/ir`, 60)
+      if (!sc) throw new Error("storefront not ready")
+      // admin
+      const ac = await fetchWithRetry(`http://127.0.0.1:${cfg.adminPort}/atico-secure-2026/login`, 30)
+      if (!ac) throw new Error("admin not ready")
+      if (cfg.domain) {
+        const scheme = cfg.https ? "https" : "http"
+        const port = cfg.https ? 443 : 80
+        const probed = spawnSync("curl", ["-fsS", "-m", "12", "--resolve", `${cfg.domain}:${port}:127.0.0.1`, `${scheme}://${cfg.domain}/ir`], { encoding: "utf8" })
+        if (probed.status !== 0) throw new Error("فروشگاه روی دامنه پاسخ نداد؛ DNS و تنظیمات وب‌سرور را بررسی کن. " + (probed.stderr || "").slice(0, 200))
+      }
+      return { ok: true }
+    })
+
+    return {
+      ok: true,
+      urls: { site: cfg.siteUrl, backend: cfg.backendUrl, admin: cfg.adminUrl },
+      cfg: { dbName: cfg.dbName, dbUser: cfg.dbUser, dir: ROOT },
+    }
+  } catch (e) {
+    return { ok: false, error: redactSecrets(e.message,cfg), steps: steps.map(({name,status})=>({name,status})) }
+  }
+}
+
+async function fetchWithRetry(url, tries) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(url, { method: "GET", signal: AbortSignal.timeout(6000) })
+      if (r.ok) return true
+    } catch {}
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+  return false
+}
