@@ -14,6 +14,17 @@ import { spawn, spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
+
+// Resolve a binary even when its directory (/usr/sbin, /sbin) is not in PATH.
+function binPath(name) {
+  const dirs = `${process.env.PATH || ""}:/usr/sbin:/sbin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin`.split(":")
+  for (const dir of dirs) {
+    if (!dir) continue
+    const candidate = path.join(dir, name)
+    try { if (fs.statSync(candidate).isFile()) return candidate } catch {}
+  }
+  return name
+}
 export const SOURCE_ROOT = path.resolve(HERE, "..", "..")
 export const INSTALLER_DIR = path.resolve(HERE)
 export const SEED_DB = path.join(INSTALLER_DIR, "demo.sql.gz")
@@ -185,11 +196,11 @@ export async function preflight(cfgRaw) {
   if (!fs.existsSync(path.join(SOURCE_ROOT, "package.json"))) errors.push(`Source root missing: ${SOURCE_ROOT}`)
   if (cfg.seed && !fs.existsSync(SEED_DB)) errors.push(`Seed DB dump missing: ${SEED_DB}`)
   if (cfg.domain) {
-    if (spawnSync("nginx", ["-v"], { encoding: "utf8" }).status !== 0) errors.push("nginx not found")
+    if (spawnSync(binPath("nginx"), ["-v"], { encoding: "utf8" }).status !== 0) errors.push("nginx not found")
     if (typeof process.getuid === "function" && process.getuid() !== 0 && spawnSync("sudo", ["-n", "true"]).status !== 0) {
       errors.push("برای تنظیم دامنه و وب‌سرور به دسترسی sudo نیاز است. نصاب را از install.sh در ترمینال اجرا کن تا دسترسی داده شود.")
     }
-    if (cfg.https && spawnSync("certbot", ["--version"], { encoding: "utf8" }).status !== 0) errors.push("certbot not found")
+    if (cfg.https && spawnSync(binPath("certbot"), ["--version"], { encoding: "utf8" }).status !== 0) errors.push("certbot not found")
   }
   return { ok: errors.length === 0, errors, cfg: publicConfig(cfg) }
 }
@@ -466,10 +477,11 @@ export async function install(cfgRaw, hooks = {}) {
       const cp = await priv("install", ["-m", "644", tmp, confPath])
       try { fs.unlinkSync(tmp) } catch {}
       if (cp.code !== 0) throw new Error("نوشتن تنظیمات وب‌سرور ناموفق بود: " + (cp.stderr || cp.stdout).slice(-300))
-      const ntest = await priv("nginx", ["-t"])
+      const nginxBin = binPath("nginx")
+      const ntest = await priv(nginxBin, ["-t"])
       if (ntest.code !== 0) { await priv("rm", ["-f", confPath]); throw new Error("تنظیمات وب‌سرور نامعتبر بود: " + (ntest.stderr || ntest.stdout).slice(-300)) }
       let rel = await priv("systemctl", ["reload", "nginx"])
-      if (rel.code !== 0) rel = await priv("nginx", ["-s", "reload"])
+      if (rel.code !== 0) rel = await priv(nginxBin, ["-s", "reload"])
       if (rel.code !== 0) rel = await priv("systemctl", ["start", "nginx"])
       if (rel.code !== 0) throw new Error("اجرای وب‌سرور ناموفق بود: " + (rel.stderr || rel.stdout).slice(-300))
       for (let i = 0; i < 10; i++) {
@@ -479,7 +491,7 @@ export async function install(cfgRaw, hooks = {}) {
       }
       emitLog(hooks, `reverse proxy configured for ${cfg.domain}`)
       if (cfg.https) {
-        const cb = await priv("certbot", ["--nginx", "-d", cfg.domain, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", cfg.domain])
+        const cb = await priv(binPath("certbot"), ["--nginx", "-d", cfg.domain, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", cfg.domain])
         if (cb.code !== 0) throw new Error("گرفتن گواهی HTTPS ناموفق بود. مطمئن شو دامنه به IP همین سرور وصل است و پورت ۸۰ باز است؛ یا گزینهٔ HTTPS را خاموش کن. " + (cb.stderr || cb.stdout).slice(-300))
         emitLog(hooks, `HTTPS certificate installed for ${cfg.domain}`)
       }

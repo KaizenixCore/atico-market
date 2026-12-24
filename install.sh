@@ -115,7 +115,25 @@ refresh_pg_path() {
   done
   export PATH
 }
+
+# On some distros (openSUSE, Debian) nginx lives in /usr/sbin, which is not in a
+# normal user's PATH. Add the admin dirs so nginx/certbot checks and the wizard
+# engine can find them.
+refresh_sbin_path() {
+  local d
+  for d in /usr/sbin /sbin /usr/local/sbin; do
+    [[ -d "$d" ]] && case ":$PATH:" in *":$d:"*) ;; *) PATH="$PATH:$d" ;; esac
+  done
+  export PATH
+}
+
+nginx_ok() {
+  command -v nginx >/dev/null 2>&1 && return 0
+  [[ -x /usr/sbin/nginx || -x /sbin/nginx ]]
+}
+
 refresh_pg_path
+refresh_sbin_path
 
 missing_prereqs() {
   local missing=()
@@ -127,7 +145,7 @@ missing_prereqs() {
   command -v pg_dump >/dev/null || missing+=("pg_dump")
   command -v curl >/dev/null || missing+=("curl")
   command -v git >/dev/null || missing+=("git")
-  command -v nginx >/dev/null || missing+=("nginx")
+  nginx_ok || missing+=("nginx")
   echo "${missing[*]:-}"
 }
 
@@ -136,6 +154,7 @@ if [[ -n "$missing" ]]; then
   log "پیش‌نیازهای زیر پیدا نشدند: $missing"
   install_prerequisites
   refresh_pg_path
+  refresh_sbin_path
   hash -r 2>/dev/null || true
   missing="$(missing_prereqs)"
   [[ -z "$missing" ]] || die "نصب خودکار پیش‌نیازها کامل نشد. موارد باقی‌مانده: $missing — لطفاً دستی نصب کن یا install.sh --prerequisites را با root اجرا کن."
