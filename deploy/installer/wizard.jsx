@@ -158,7 +158,7 @@ function Field({ label, icon, error, eye, full, children }) {
 }
 
 function Stepper({ index }) {
-  const items = ["تنظیمات", "بررسی و نصب", "نصب"]
+  const items = ["آماده‌سازی", "مشخصات", "بررسی", "نصب"]
   return (
     <nav className="glass stepper" aria-label="مراحل نصب">
       {items.map((label, i) => (
@@ -177,23 +177,32 @@ const FEATURES = [
   { icon: IconCard, title: "اتصال به سرویس‌ها", description: "زرین‌پال، پیامک، تلگرام و فید قیمت ترب را به فروشگاه وصل کن." },
 ]
 
-function Welcome({ info, error, onStart }) {
+function Welcome({ info, error, onStart, withDomain, setWithDomain }) {
   return (
     <>
       <section className="hero" aria-labelledby="welcome-title">
         <div className="hero-copy">
           <div className="eyebrow"><IconBag size={18} /> راه‌اندازی فروشگاه</div>
           <h1 className="title" id="welcome-title">فروشگاه خودت،<br />روی <em>سرور خودت.</em></h1>
-          <p className="lead">نام فروشگاه و حساب مدیر را وارد کن تا ویترین و پنل مدیریت فارسی آتیکو مارکت روی سرور تو آماده شوند.</p>
+          <p className="lead">از همین صفحه، وابستگی‌های سیستم را آماده کن و ویترین و پنل مدیریت فارسی فروشگاه را راه بینداز.</p>
+          {info?.allowDomainSetup && info.preparation.state !== "ready" ? (
+            <label className="check-line prepare-option">
+              <input type="checkbox" checked={withDomain} onChange={event => setWithDomain(event.target.checked)} />
+              آماده‌سازی دامنه و HTTPS
+            </label>
+          ) : null}
           <button type="button" className="btn btn-primary btn-lg" onClick={onStart} disabled={!info}>
-            {info || error ? "شروع راه‌اندازی" : "در حال اتصال به نصاب…"} <IconArrowLeft size={18} />
+            {!info ? "در حال اتصال به نصاب…" : info.preparation.state === "ready" ? "تنظیم مشخصات فروشگاه" : "بررسی و آماده‌سازی سیستم"} <IconArrowLeft size={18} />
           </button>
           {error ? <p className="welcome-status err" role="alert">{error}</p> : info ? (
             <p className="welcome-status"><IconCheck size={16} />{info.seedAvailable ? "کاتالوگ نمونه، همراه با عکس محصولات" : "راه‌اندازی با کاتالوگ خالی"}</p>
           ) : null}
         </div>
         <figure className="hero-photo">
-          <img src="/assets/installer-hero.webp" alt="چیدمان لیوان‌ها و ظروف سرامیکی در یک ویترین" width="960" height="714" fetchPriority="high" />
+          <div className="hero-frame">
+            <img src="/assets/installer-storefront.webp" alt="نمای واقعی ویترین نمونهٔ آتیکو مارکت با جست‌وجو، دسته‌بندی و محصولات" fetchPriority="high" />
+          </div>
+          <figcaption><IconStore size={17} /> نمای ویترین نمونهٔ آتیکو مارکت</figcaption>
         </figure>
       </section>
       <section className="features" aria-label="قابلیت‌های فروشگاه">
@@ -220,6 +229,9 @@ function Wizard() {
   const [attempted, setAttempted] = useState(false)
   const [showPass, setShowPass] = useState(false)
   const [useDomain, setUseDomain] = useState(false)
+  const [withDomain, setWithDomain] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const [preparation, setPreparation] = useState({ state: "idle", log: [] })
   const logRef = useRef(null)
 
   useEffect(() => {
@@ -236,15 +248,82 @@ function Wizard() {
       .then(([inf, cur]) => {
         if (!alive) return
         setInfo(inf)
+        setPreparation(inf.preparation)
         setConfig({ domain: "", https: false, storeName: "آتیکو مارکت", ...(inf.defaults || {}) })
         const j = cur || { steps: [], running: false, result: null, log: [] }
         setJob(j)
         if (j.result?.ok) setScreen("done")
         else if (j.running || (j.steps && j.steps.length)) setScreen("progress")
+        else if (["running", "failed"].includes(inf.preparation.state)) setScreen("prepare")
       })
       .catch((e) => setMsg({ type: "err", text: e.message }))
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    if (screen !== "prepare" || preparation.state !== "running") return
+    let alive = true, timer
+    async function poll() {
+      try {
+        const next = await api("prepare")
+        if (!alive) return
+        if (next.state === "ready") {
+          const inf = await api("info")
+          if (!alive) return
+          setInfo(inf)
+          setConfig(inf.defaults)
+          setPreparation(next)
+          setMsg(null)
+          setScreen("config")
+          return
+        }
+        setPreparation(next)
+        if (next.state === "failed") return
+      } catch (e) {
+        if (!alive) return
+        setMsg({ type: "err", text: e.message })
+      }
+      if (alive) timer = setTimeout(poll, 800)
+    }
+    timer = setTimeout(poll, 400)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [screen, preparation.state])
+
+  async function beginSetup() {
+    window.scrollTo({ top: 0 })
+    setMsg(null)
+    if (info.preparation.state === "ready") {
+      setScreen("config")
+      return
+    }
+    setScreen("prepare")
+    setBusy(true)
+    try {
+      const next = await api("prepare", { domain: withDomain })
+      if (next.state === "ready") {
+        const inf = await api("info")
+        setInfo(inf)
+        setConfig(inf.defaults)
+        setScreen("config")
+      }
+      setPreparation(next)
+    } catch (e) {
+      setPreparation(current => ({ ...current, state: "failed" }))
+      setMsg({ type: "err", text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function finishSetup() {
+    try {
+      await api("finish", {})
+      setClosed(true)
+      setMsg(null)
+    } catch (e) {
+      setMsg({ type: "err", text: e.message })
+    }
+  }
 
   useEffect(() => {
     if (!job.running) return
@@ -343,9 +422,9 @@ function Wizard() {
   const failed = job.result && !job.result.ok
   const C = 2 * Math.PI * 64
 
-  let stepperIndex = 0
-  if (screen === "review") stepperIndex = 1
-  if (screen === "progress" || screen === "done") stepperIndex = 2
+  let stepperIndex = screen === "prepare" ? 0 : 1
+  if (screen === "review") stepperIndex = 2
+  if (screen === "progress" || screen === "done") stepperIndex = 3
 
   return (
     <div className="shell">
@@ -362,7 +441,35 @@ function Wizard() {
 
       {screen !== "welcome" ? <Stepper index={stepperIndex} /> : null}
 
-      {screen === "welcome" ? <Welcome info={info} error={msg?.text} onStart={() => { setScreen("config"); window.scrollTo({ top: 0, behavior: "smooth" }) }} /> : null}
+      {screen === "welcome" ? <Welcome info={info} error={msg?.text} onStart={beginSetup} withDomain={withDomain} setWithDomain={setWithDomain} /> : null}
+
+      {screen === "prepare" ? (
+        <section className="glass card" aria-labelledby="prepare-title">
+          <div className="step-head">
+            <h2 id="prepare-title">آماده‌سازی سیستم</h2>
+            <p>فایل‌های فروشگاه دریافت می‌شوند، بسته‌های لازم بررسی می‌شوند و PostgreSQL آماده می‌شود.</p>
+          </div>
+          <div className={"check-panel " + (preparation.state === "failed" ? "err" : "loading")} role="status">
+            <span className="ic-wrap">{preparation.state === "failed" ? <IconX /> : <span className="spinner" />}</span>
+            <div>
+              <b>{preparation.state === "failed" ? "آماده‌سازی کامل نشد" : "در حال آماده‌سازی وابستگی‌ها"}</b>
+              {preparation.state === "failed" ? msg?.text || preparation.log.at(-1) || "گزارش آماده‌سازی را بررسی کن." : "این مرحله بسته به بسته‌های نصب‌شده و سرعت اتصال زمان می‌برد."}
+            </div>
+          </div>
+          {preparation.log.length ? (
+            <details className="toggle-log" open={preparation.state === "failed"}>
+              <summary><IconTerminal size={17} /> گزارش آماده‌سازی <IconChevron className="chev" size={16} /></summary>
+              <pre className="log">{preparation.log.join("\n")}</pre>
+            </details>
+          ) : null}
+          {preparation.state === "failed" ? (
+            <div className="row">
+              <button type="button" className="btn btn-ghost" onClick={() => { setMsg(null); setScreen("welcome") }}>بازگشت</button>
+              <button type="button" className="btn btn-primary" onClick={beginSetup} disabled={busy}>تلاش دوباره</button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {screen === "config" && config ? (
         <form className="glass card" key="config" onSubmit={goReview} noValidate>
@@ -615,13 +722,18 @@ function Wizard() {
                   ورود به پنل با ایمیل <b dir="ltr" style={{ fontFamily: "ui-monospace, monospace" }}>{config?.adminEmail || job.result.cfg?.adminEmail || ""}</b> و رمزی که انتخاب کردی انجام می‌شود.
                   رمز مدیر را در جای امن نگه دار.
                 </div>
+                <div className="row">
+                  {closed ? <span role="status">نصاب بسته شد. فروشگاه و پنل در دسترس‌اند.</span> : (
+                    <button className="btn btn-ghost" type="button" onClick={finishSetup}>پایان و بستن نصاب</button>
+                  )}
+                </div>
               </>
             )
           })()}
         </section>
       ) : null}
 
-      {msg && screen !== "welcome" && screen !== "config" && screen !== "review" ? <div className={"alert " + msg.type} role="status" style={{ marginTop: 14 }}>{msg.text}</div> : null}
+      {msg && screen !== "welcome" && screen !== "prepare" && screen !== "config" && screen !== "review" ? <div className={"alert " + msg.type} role="status" style={{ marginTop: 14 }}>{msg.text}</div> : null}
 
       <footer className="footer">نصاب روی این دستگاه اجرا می‌شود. در سرور راه دور از تونل SSH استفاده کن.</footer>
     </div>

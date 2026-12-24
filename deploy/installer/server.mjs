@@ -27,6 +27,41 @@ if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("WIZ
 const session = randomBytes(32).toString("hex")
 let job = null // { running, steps, logLines, result, startedAt }
 let logBuffer = []
+const webSetup = process.env.ATICO_WEB_SETUP === "1"
+const allowDomainSetup = webSetup && process.env.ATICO_WEB_LOCAL !== "1" && process.env.ATICO_SETUP_SUDO === "1"
+let preparation = { state: webSetup ? "idle" : "ready", log: [] }
+
+function prepareSystem(withDomain) {
+  preparation = { state: "running", log: [] }
+  const task = preparation
+  const script = path.join(SOURCE_ROOT, "install.sh")
+  const args = [script, "--prepare-web", ...(withDomain ? [] : ["--local"])]
+  const child = spawn("bash", args, { stdio: ["ignore", "pipe", "pipe", "pipe"] })
+  let settings = ""
+  child.stdio[3].setEncoding("utf8").on("data", chunk => { settings += chunk })
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8").on("data", chunk => {
+      task.log.push(...chunk.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").split(/[\r\n]+/).filter(Boolean))
+      if (task.log.length > 200) task.log.splice(0, task.log.length - 200)
+    })
+  }
+  child.once("error", () => { task.state = "failed" })
+  child.once("close", code => {
+    try {
+      if (code !== 0) throw new Error("Preparation failed")
+      const result = JSON.parse(settings)
+      const port = Number(result.ATICO_PGPORT)
+      if (!Number.isInteger(port) || port < 1024 || port > 65535 || !result.PATH || !result.ATICO_PG_ADMIN_PASSWORD) throw new Error("Invalid preparation result")
+      process.env.PATH = result.PATH
+      process.env.ATICO_PG_ADMIN_PASSWORD = result.ATICO_PG_ADMIN_PASSWORD
+      process.env.ATICO_DOMAIN_ENABLED = result.ATICO_DOMAIN_ENABLED
+      DEFAULTS.dbPort = port
+      task.state = "ready"
+    } catch {
+      task.state = "failed"
+    }
+  })
+}
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -84,11 +119,27 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/info") {
     return json(res, 200, {
       defaults: { ...DEFAULTS, seed: fs.existsSync(SEED_DB) },
-      domain: domainSupport(),
+      domain: preparation.state === "ready" ? domainSupport() : { available: false, https: false },
+      preparation,
+      allowDomainSetup,
       managedDatabase: !!process.env.ATICO_PG_ADMIN_PASSWORD,
       sourceRoot: SOURCE_ROOT,
       seedAvailable: fs.existsSync(SEED_DB),
     })
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/prepare") return json(res, 200, preparation)
+
+  if (req.method === "POST" && url.pathname === "/api/prepare") {
+    let body
+    try { body = await readBody(req) } catch { return json(res, 400, { ok: false, error: "درخواست آماده‌سازی نامعتبر است" }) }
+    if (!webSetup || preparation.state === "ready" || preparation.state === "running") return json(res, 200, preparation)
+    prepareSystem(allowDomainSetup && body?.domain === true)
+    return json(res, 202, preparation)
+  }
+
+  if (req.method === "POST" && new Set(["/api/check", "/api/test-db", "/api/install"]).has(url.pathname) && preparation.state !== "ready") {
+    return json(res, 409, { ok: false, error: "ابتدا آماده‌سازی سیستم را کامل کن." })
   }
 
   if (req.method === "POST" && url.pathname === "/api/check") {
@@ -142,6 +193,12 @@ const server = http.createServer(async (req, res) => {
     })
   }
 
+  if (req.method === "POST" && url.pathname === "/api/finish") {
+    if (!job?.result?.ok || job.running) return json(res, 409, { ok: false, error: "نصب هنوز به پایان نرسیده است." })
+    res.once("finish", () => server.close())
+    return json(res, 200, { ok: true })
+  }
+
   res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })
   res.end("Not Found")
 })
@@ -184,7 +241,7 @@ server.on("listening", () => {
   if (process.env.SSH_CONNECTION || process.env.SSH_TTY || process.env.SSH_CLIENT) {
     console.log(`[installer] در رایانهٔ خودت تونل بزن: ssh -N -L ${PORT}:127.0.0.1:${PORT} USER@SERVER`)
   }
-  if (process.env.ATICO_DOMAIN_ENABLED === "1") {
+  if (process.env.ATICO_SETUP_SUDO === "1" || process.env.ATICO_DOMAIN_ENABLED === "1") {
     setInterval(() => spawnSync("sudo", ["-n", "-v"], { stdio: "ignore", timeout: 3000 }), 60_000).unref()
   }
   openBrowser(url)

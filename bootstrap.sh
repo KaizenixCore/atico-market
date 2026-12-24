@@ -31,6 +31,16 @@ elif [[ -e "$target" || -L "$target" ]]; then
   die "مسیر $target از قبل وجود دارد. با ATICO_SOURCE_DIR یک مسیر تازه تعیین کن."
 else
   mkdir -p -- "$(dirname -- "$target")"
-  git clone --depth 1 --branch main "$repo" "$target"
+  git_version="$(git version)"
+  if [[ "$git_version" =~ ([0-9]+)\.([0-9]+) ]] && (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 25) )); then
+    git clone --depth 1 --filter=blob:none --sparse --branch main "$repo" "$target"
+    git -C "$target" config --local atico.sparseBootstrap true
+  else
+    git clone --depth 1 --branch main "$repo" "$target"
+  fi
+fi
+if [[ "$(git -C "$target" config --local --bool --get atico.sparseBootstrap || true)" == true ]] &&
+   [[ "$(git -C "$target" config --bool --get core.sparseCheckout || true)" == true ]]; then
+  git -C "$target" sparse-checkout set deploy/installer
 fi
 exec bash "$target/install.sh" "$@"

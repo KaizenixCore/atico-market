@@ -10,16 +10,19 @@ die() { warn "$*"; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 as_root() {
   if (( EUID == 0 )); then "$@"
-  elif has sudo; then sudo "$@"
+  elif has sudo; then
+    if (( web_prepare )); then sudo -n "$@"; else sudo "$@"; fi
   else die "برای نصب بسته‌های سیستمی، از کاربر دارای sudo استفاده کن یا ابتدا bash install.sh --prerequisites را با root اجرا کن."
   fi
 }
 
 prerequisites=0
+web_prepare=0
 local_only=0
 for arg in "$@"; do
   case "$arg" in
     --prerequisites) prerequisites=1 ;;
+    --prepare-web) web_prepare=1 ;;
     --local) local_only=1 ;;
     --no-browser) export ATICO_NO_BROWSER=1 ;;
     --help|-h) log "bash install.sh [--local] [--no-browser] [--prerequisites]"; exit 0 ;;
@@ -99,6 +102,60 @@ refresh_packages() {
   fi
 }
 
+if ! node_ok || ! has npm; then
+  log "بررسی نصب Node.js و npm..."
+  case "$pm" in
+    apt-get|dnf|yum)
+      if node_ok && ! has npm; then
+        refresh_packages
+        install_packages npm
+      else
+        if [[ "$pm" == apt-get ]]; then node_repo=deb; else node_repo=rpm; fi
+        node_setup="$(mktemp)"
+        trap 'rm -f -- "$node_setup"' EXIT
+        has curl || { refresh_packages; install_packages curl ca-certificates; }
+        curl -fsSL "https://$node_repo.nodesource.com/setup_22.x" -o "$node_setup"
+        as_root bash < "$node_setup"
+        rm -f -- "$node_setup"
+        trap - EXIT
+        install_packages nodejs
+      fi
+      ;;
+    zypper)
+      install_packages nodejs22 npm22 || install_packages nodejs24 npm24 || install_packages nodejs20 npm20 ;;
+    pacman) install_packages nodejs npm ;;
+    brew)
+      install_packages node@22
+      export PATH="$brew_prefix/opt/node@22/bin:$PATH" ;;
+    *) die "Node.js 20.9 یا جدیدتر و npm را نصب کن." ;;
+  esac
+fi
+hash -r
+node_ok && has npm || die "Node.js 20.9+ و npm لازم‌اند. نسخه‌ای که در PATH قرار دارد را بررسی کن."
+
+if (( ! prerequisites && ! web_prepare )); then
+  export ATICO_WEB_SETUP=1 ATICO_WEB_LOCAL="$local_only" ATICO_SETUP_SUDO=0
+  if [[ "$platform" == Linux ]] && has sudo && {
+    (( ! local_only )) || ! find_postgres || ! has python3 || ! has make || ! has g++ || ! has curl
+  }; then
+    # Ask at most once in the launching terminal. Browser jobs always use sudo -n.
+    if ! sudo -n true 2>/dev/null && [[ -t 0 ]]; then
+      log "برای نصب بسته‌های سیستمی، دسترسی مدیر را یک‌بار در همین ترمینال تأیید کن:"
+      sudo -v || warn "بدون تأیید، فقط وابستگی‌های نصب‌شده قابل استفاده‌اند."
+    fi
+    if sudo -n true 2>/dev/null; then ATICO_SETUP_SUDO=1; fi
+  fi
+  log "راه‌اندازی نصاب گرافیکی..."
+  exec node deploy/installer/server.mjs
+fi
+
+if (( web_prepare )) && [[ "$(git config --local --bool --get atico.sparseBootstrap 2>/dev/null || true)" == true ]] &&
+   [[ "$(git config --bool --get core.sparseCheckout || true)" == true ]]; then
+  log "دریافت فایل‌های فروشگاه از GitHub..."
+  git sparse-checkout disable || die "دریافت فایل‌های فروشگاه کامل نشد. اتصال به GitHub را بررسی کن و دوباره تلاش کن."
+fi
+
+log "بررسی ابزارهای سیستم و PostgreSQL..."
 packages=()
 for program in git curl python3 make g++; do
   if has "$program"; then continue; fi
@@ -127,40 +184,15 @@ if ! find_postgres; then
   esac
 fi
 if [[ -n "${packages[*]:-}" ]]; then
+  if (( web_prepare )) && [[ "$platform" == Linux ]] && ! sudo -n true 2>/dev/null; then
+    die "برای نصب بسته‌های ${packages[*]} دسترسی مدیر لازم است. نصاب را با کاربر دارای sudo اجرا کن و درخواست دسترسی را در ترمینال تأیید کن."
+  fi
   log "نصب بسته‌های موردنیاز: ${packages[*]}"
   refresh_packages
   install_packages "${packages[@]}" || die "نصب بسته‌ها کامل نشد. خروجی مدیر بسته را بررسی کن."
 fi
 
-if ! node_ok || ! has npm; then
-  log "بررسی نصب Node.js و npm..."
-  case "$pm" in
-    apt-get|dnf|yum)
-      if node_ok && ! has npm; then
-        refresh_packages
-        install_packages npm
-      else
-        if [[ "$pm" == apt-get ]]; then node_repo=deb; else node_repo=rpm; fi
-        node_setup="$(mktemp)"
-        trap 'rm -f -- "$node_setup"' EXIT
-        curl -fsSL "https://$node_repo.nodesource.com/setup_22.x" -o "$node_setup"
-        as_root bash < "$node_setup"
-        rm -f -- "$node_setup"
-        trap - EXIT
-        install_packages nodejs
-      fi
-      ;;
-    zypper)
-      install_packages nodejs22 npm22 || install_packages nodejs24 npm24 || install_packages nodejs20 npm20 ;;
-    pacman) install_packages nodejs npm ;;
-    brew)
-      install_packages node@22
-      export PATH="$brew_prefix/opt/node@22/bin:$PATH" ;;
-    *) die "Node.js 20.9 یا جدیدتر و npm را نصب کن." ;;
-  esac
-fi
 hash -r
-node_ok && has npm || die "Node.js 20.9+ و npm لازم‌اند. نسخه‌ای که در PATH قرار دارد را بررسی کن."
 find_postgres || die "ابزارهای PostgreSQL کامل نیستند."
 
 certbot_nginx_ok() {
@@ -188,12 +220,8 @@ fi
 if (( prerequisites )); then log "پیش‌نیازهای نصب محلی آماده‌اند."; exit 0; fi
 
 export ATICO_DOMAIN_ENABLED=0
-if (( ! local_only )) && has sudo && has nginx; then
-  if ! sudo -n true 2>/dev/null && [[ -t 0 ]]; then
-    log "برای فعال‌کردن تنظیم دامنه دسترسی sudo را تأیید کن:"
-    sudo -v || warn "فقط نصب محلی در دسترس است."
-  fi
-  if sudo -n true 2>/dev/null; then export ATICO_DOMAIN_ENABLED=1; fi
+if (( ! local_only )) && has sudo && has nginx && sudo -n true 2>/dev/null; then
+  ATICO_DOMAIN_ENABLED=1
 fi
 
 mkdir -p "$state"
@@ -215,7 +243,7 @@ if [[ ! -f "$state/db/PG_VERSION" ]]; then
 fi
 if ! pg_ctl -D "$state/db" status >/dev/null 2>&1; then
   log "راه‌اندازی PostgreSQL روی 127.0.0.1:$ATICO_PGPORT"
-  pg_ctl -D "$state/db" -l "$state/postgres.log" -o "-h 127.0.0.1 -p $ATICO_PGPORT -c unix_socket_directories=''" -w start >/dev/null \
+  pg_ctl -D "$state/db" -l "$state/postgres.log" -o "-h 127.0.0.1 -p $ATICO_PGPORT -c unix_socket_directories=''" -w start >/dev/null 3>&- \
     || die "PostgreSQL بالا نیامد. پورت $ATICO_PGPORT و گزارش $state/postgres.log را بررسی کن."
 fi
 
@@ -224,5 +252,6 @@ ATICO_PG_ADMIN_PASSWORD="$(< "$state/postgres.password")"
 PGCONNECT_TIMEOUT=5 PGPASSWORD="$ATICO_PG_ADMIN_PASSWORD" psql -X -w -h 127.0.0.1 -p "$ATICO_PGPORT" -U postgres -d postgres -tAc 'SELECT 1' >/dev/null \
   || die "اتصال به PostgreSQL نصاب برقرار نشد. پورت و فایل رمز دیتابیس را بررسی کن."
 
-log "راه‌اندازی نصاب گرافیکی..."
-exec node deploy/installer/server.mjs
+log "وابستگی‌های سیستم و اتصال PostgreSQL آماده‌اند."
+node -e 'const { PATH, ATICO_PGPORT, ATICO_PG_ADMIN_PASSWORD, ATICO_DOMAIN_ENABLED } = process.env
+process.stdout.write(JSON.stringify({ PATH, ATICO_PGPORT, ATICO_PG_ADMIN_PASSWORD, ATICO_DOMAIN_ENABLED }))' >&3
