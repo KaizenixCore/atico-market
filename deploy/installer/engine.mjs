@@ -545,11 +545,6 @@ export async function install(cfgRaw, hooks = {}) {
       if (rel.code !== 0) rel = await priv(nginxBin, ["-s", "reload"])
       if (rel.code !== 0) rel = container ? await priv(nginxBin, []) : await priv("systemctl", ["start", "nginx"])
       if (rel.code !== 0) throw new Error("اجرای وب‌سرور ناموفق بود: " + (rel.stderr || rel.stdout).slice(-300))
-      for (let i = 0; i < 10; i++) {
-        const probe = spawnSync("curl", ["-fsS", "-m", "5", "-H", `Host: ${cfg.domain}`, "http://127.0.0.1/ir"], { encoding: "utf8" })
-        if (probe.status === 0) break
-        await new Promise((r) => setTimeout(r, 1000))
-      }
       emitLog(hooks, `reverse proxy configured for ${cfg.domain}`)
       if (cfg.https) {
         const cb = await priv(binPath("certbot"), ["--nginx", "-d", cfg.domain, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", `atico-market-${installId}`])
@@ -581,8 +576,8 @@ export async function install(cfgRaw, hooks = {}) {
       if (cfg.domain) {
         const scheme = cfg.https ? "https" : "http"
         const port = cfg.https ? 443 : 80
-        const probed = spawnSync("curl", ["-fsS", "-m", "12", "--resolve", `${cfg.domain}:${port}:127.0.0.1`, `${scheme}://${cfg.domain}/ir`], { encoding: "utf8" })
-        if (probed.status !== 0) throw new Error("فروشگاه روی دامنه پاسخ نداد؛ DNS و تنظیمات وب‌سرور را بررسی کن. " + (probed.stderr || "").slice(0, 200))
+        const probed = spawnSync("curl", ["-fsS", "--output", "/dev/null", "-m", "12", "--resolve", `${cfg.domain}:${port}:127.0.0.1`, `${scheme}://${cfg.domain}/ir`], { encoding: "utf8" })
+        if (probed.status !== 0) throw new Error("فروشگاه روی دامنه پاسخ نداد؛ DNS و تنظیمات وب‌سرور را بررسی کن. " + (probed.error?.message || probed.stderr || "").slice(0, 200))
       }
       return { ok: true }
     })
