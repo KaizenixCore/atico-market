@@ -11,6 +11,7 @@ on:
       - uninstall.sh
       - deploy/**
       - package*.json
+      - apps/storefront/src/**
       - apps/**/package.json
   workflow_dispatch:
 permissions:

@@ -6,7 +6,7 @@ import { HttpTypes } from "@medusajs/types"
 import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 import { getAuthHeaders, getCacheOptions } from "./cookies"
 import { getRegion, retrieveRegion } from "./regions"
-import { getPublicBackendUrl } from "@lib/public-urls"
+import { getServerBackendUrl } from "@lib/server-backend-url"
 
 /**
  * محصولات مرتبط: از endpoint اختصاصی مرتبط‌سازی (C5.3) به ترتیب رزولوشن
@@ -261,7 +261,7 @@ export const getFilteredProductCount = async ({
   searchParams: Record<string, string | string[] | undefined>
   scope?: { type: "all" | "category" | "brand"; handle?: string }
 }): Promise<number> => {
-  const backendUrl = getPublicBackendUrl()
+  const backendUrl = getServerBackendUrl()
   const apiKey = process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY || ""
   const params = new URLSearchParams({ sort: "newest", limit: "1", offset: "0" })
   if (scope?.type === "category" && scope.handle) params.set("category_handle", scope.handle)

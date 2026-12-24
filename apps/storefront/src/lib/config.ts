@@ -1,8 +1,8 @@
 import { getLocaleHeader } from "@lib/util/get-locale-header"
 import Medusa, { FetchArgs, FetchInput } from "@medusajs/js-sdk"
-import { getPublicBackendUrl } from "@lib/public-urls"
+import { getServerBackendUrl } from "@lib/server-backend-url"
 
-const MEDUSA_BACKEND_URL = getPublicBackendUrl()
+const MEDUSA_BACKEND_URL = getServerBackendUrl()
 
 export const sdk = new Medusa({
   baseUrl: MEDUSA_BACKEND_URL,

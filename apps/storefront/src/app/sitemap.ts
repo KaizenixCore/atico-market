@@ -1,5 +1,6 @@
 import { MetadataRoute } from "next"
 import { getBaseURL } from "@lib/util/env"
+import { getServerBackendUrl } from "@lib/server-backend-url"
 
 /**
  * Dynamic sitemap — https://aticomarket.com/sitemap.xml
@@ -32,7 +33,7 @@ const DEFAULT_COUNTRY = (
   process.env.NEXT_PUBLIC_DEFAULT_REGION || "ir"
 ).toLowerCase()
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL
+const BACKEND_URL = getServerBackendUrl()
 const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
 
 /** Static, locale-independent routes appended under /{country}/... */

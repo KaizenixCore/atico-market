@@ -1,5 +1,5 @@
 import { sdk } from "@lib/config"
-import { getPublicBackendUrl } from "@lib/public-urls"
+import { getServerBackendUrl } from "@lib/server-backend-url"
 
 /**
  * Blog — storefront data layer (G48).
@@ -231,7 +231,7 @@ async function getPreviewAdminToken(): Promise<string> {
   }
   const email = process.env.PREVIEW_ADMIN_EMAIL || "cline-e2e@atico.local"
   const password = process.env.PREVIEW_ADMIN_PASSWORD || "Aticocl1ne0nly!"
-  const res = await fetch(`${getPublicBackendUrl()}/auth/user/emailpass`, {
+  const res = await fetch(`${getServerBackendUrl()}/auth/user/emailpass`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -255,7 +255,7 @@ export async function getDraftBlogPostForPreview(postId: string): Promise<BlogPo
   try {
     const token = await getPreviewAdminToken()
     const res = await fetch(
-      `${getPublicBackendUrl()}/admin/content/blog/posts/${encodeURIComponent(postId)}`,
+      `${getServerBackendUrl()}/admin/content/blog/posts/${encodeURIComponent(postId)}`,
       {
         headers: { authorization: `Bearer ${token}` },
         next: { revalidate: 0 },

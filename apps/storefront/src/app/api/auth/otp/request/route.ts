@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getPublicBackendUrl } from "@lib/public-urls"
+import { getServerBackendUrl } from "@lib/server-backend-url"
 
-const BACKEND_URL = getPublicBackendUrl()
+const BACKEND_URL = getServerBackendUrl()
 const PUBLISHABLE_API_KEY = process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY || ""
 
 export async function POST(req: NextRequest) {
