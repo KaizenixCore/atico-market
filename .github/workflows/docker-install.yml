@@ -17,6 +17,27 @@ on:
 permissions:
   contents: read
 jobs:
+  ubuntu-prerequisites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm --privileged \
+            --mount "type=bind,source=$PWD/deploy/docker-host.sh,target=/tmp/docker-host.sh,readonly" \
+            ubuntu:22.04 bash -euc '
+              die() { printf "%s\n" "$*" >&2; exit 1; }
+              . /tmp/docker-host.sh
+              if command -v docker; then die "Expected a clean Ubuntu image"; fi
+              mkdir -p /etc/docker
+              printf "%s\n" "{\"storage-driver\":\"vfs\",\"iptables\":false,\"bridge\":\"none\"}" > /etc/docker/daemon.json
+              docker_connect install
+              docker info --format "{{.OSType}}"
+              docker compose version
+              docker buildx version
+              docker_admin() { die "Unexpected system change on repeat run: $*"; }
+              docker_connect install
+            '
   lifecycle:
     runs-on: ubuntu-latest
     timeout-minutes: 30

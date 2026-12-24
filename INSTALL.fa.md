@@ -2,7 +2,7 @@
 
 ## نصب با Docker
 
-روی Linux از Docker Engine با Compose v2، روی macOS از Docker Desktop و روی Windows از Docker Desktop با WSL2 و کانتینرهای Linux استفاده کن. فرمان زیر را در Bash اجرا کن. روی سرور می‌توانی آن را از همان نشست مدیریتی اجرا کنی که به Docker دسترسی دارد.
+روی Ubuntu این فرمان Docker Engine، Compose v2 و Buildx را بررسی می‌کند، بسته‌های غایب را نصب می‌کند و سرویس Docker محلی را در صورت نیاز بالا می‌آورد. برای نصب بسته‌ها با root یا کاربر دارای sudo اجرا کن. روی سایر توزیع‌های Linux از Docker Engine و روی macOS یا Windows از Docker Desktop با کانتینرهای Linux استفاده کن. در Windows فرمان را در Bash محیط WSL2 اجرا کن.
 
 ```bash
 installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --docker

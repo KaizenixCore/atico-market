@@ -5,13 +5,14 @@ cd -- "$(dirname -- "$0")"
 die() { printf '[atico] %s\n' "$*" >&2; exit 1; }
 action="${1:-install}"
 if (( $# )); then shift; fi
-compose=(docker compose -f compose.yaml)
+case "$action" in
+  install|remove) ;;
+  *) die "روش اجرا: bash docker.sh install [--public] یا bash docker.sh remove [--plan | --cli]" ;;
+esac
+. deploy/docker-host.sh
+docker_connect "$action"
+compose=("${docker_client[@]}" compose -f compose.yaml)
 if [[ "${1:-}" == --public ]]; then compose+=(-f compose.public.yaml); shift; fi
-
-command -v docker >/dev/null || die "برای نصب کانتینری ابتدا Docker Engine یا Docker Desktop را نصب کن."
-docker compose version >/dev/null 2>&1 || die "افزونهٔ Docker Compose v2 لازم است."
-docker info >/dev/null 2>&1 || die "Docker در دسترس نیست. سرویس Docker را اجرا کن و دسترسی همین کاربر را بررسی کن."
-[[ "$(docker info --format '{{.OSType}}')" == linux ]] || die "Docker باید در حالت کانتینرهای Linux باشد."
 
 show_wizard() {
   if [[ "${ATICO_NO_BROWSER:-}" == 1 || -n "${SSH_CONNECTION:-}" ]]; then

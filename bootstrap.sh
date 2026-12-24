@@ -9,7 +9,6 @@ bootstrap_user() {
   if [[ "${1:-}" == --docker ]]; then
     docker=1
     shift
-    command -v docker >/dev/null || die "برای نصب کانتینری ابتدا Docker Engine یا Docker Desktop را نصب کن."
   fi
   repo=https://github.com/KaizenixCore/atico-market.git
   target="${ATICO_SOURCE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/atico-market/source}"
