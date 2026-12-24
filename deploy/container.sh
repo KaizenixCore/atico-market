@@ -10,6 +10,11 @@ case "${1:-serve}" in
   remove)
     shift
     cd "$root"
+    if [[ "${1:-}" != --plan ]]; then
+      for config in /etc/nginx/conf.d/atico-market-*.conf; do
+        if [[ -f "$config" ]]; then sudo -n nginx; break; fi
+      done
+    fi
     bash uninstall.sh "$@"
     if [[ "${1:-}" != --plan ]]; then
       [[ ! -e "$root" ]] || exit 1

@@ -13,6 +13,23 @@ docker compose version >/dev/null 2>&1 || die "افزونهٔ Docker Compose v2 
 docker info >/dev/null 2>&1 || die "Docker در دسترس نیست. سرویس Docker را اجرا کن و دسترسی همین کاربر را بررسی کن."
 [[ "$(docker info --format '{{.OSType}}')" == linux ]] || die "Docker باید در حالت کانتینرهای Linux باشد."
 
+show_wizard() {
+  if [[ "${ATICO_NO_BROWSER:-}" == 1 || -n "${SSH_CONNECTION:-}" ]]; then
+    cat
+    return
+  fi
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ "$line" == '[installer] wizard at http://127.0.0.1:8787/#'* ]]; then
+      url="${line#\[installer\] wizard at }"
+      if [[ "$(uname -s)" == Darwin ]]; then open "$url" >/dev/null 2>&1 || true
+      elif [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v wslview >/dev/null; then wslview "$url" >/dev/null 2>&1 || true
+      elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v xdg-open >/dev/null; then xdg-open "$url" >/dev/null 2>&1 || true
+      fi
+    fi
+  done
+}
+
 case "$action" in
   install)
     (( $# == 0 )) || die "روش اجرا: bash docker.sh install [--public]"
@@ -20,19 +37,7 @@ case "$action" in
     if [[ -n "${SSH_CONNECTION:-}" ]]; then
       printf '%s\n' '[atico] برای نصاب و پیش‌نمایش، پورت‌های 8787، 8000، 9000 و 3001 را از طریق SSH منتقل کن.'
     fi
-    if [[ "${ATICO_NO_BROWSER:-}" == 1 || -n "${SSH_CONNECTION:-}" ]]; then
-      exec "${compose[@]}" logs --follow --no-log-prefix shop
-    fi
-    "${compose[@]}" logs --follow --no-log-prefix shop | while IFS= read -r line; do
-      printf '%s\n' "$line"
-      if [[ "$line" == '[installer] wizard at http://127.0.0.1:8787/#'* ]]; then
-        url="${line#\[installer\] wizard at }"
-        if [[ "$(uname -s)" == Darwin ]]; then open "$url" >/dev/null 2>&1 || true
-        elif [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v wslview >/dev/null; then wslview "$url" >/dev/null 2>&1 || true
-        elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v xdg-open >/dev/null; then xdg-open "$url" >/dev/null 2>&1 || true
-        fi
-      fi
-    done
+    "${compose[@]}" logs --follow --no-log-prefix shop | show_wizard
     ;;
   remove)
     case "${1:-}" in
@@ -42,7 +47,11 @@ case "$action" in
     esac
     "${compose[@]}" run --rm --no-deps shop remove --plan
     "${compose[@]}" stop shop
-    "${compose[@]}" run --rm --no-deps --service-ports shop remove "$@"
+    if [[ "${1:-}" == --cli ]]; then
+      "${compose[@]}" run --rm --no-deps shop remove "$@"
+    else
+      "${compose[@]}" run --rm --no-deps --service-ports shop remove | show_wizard
+    fi
     "${compose[@]}" down --volumes --rmi local
     ;;
   *) die "روش اجرا: bash docker.sh install [--public] یا bash docker.sh remove [--plan | --cli]" ;;
