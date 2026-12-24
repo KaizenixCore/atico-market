@@ -52,7 +52,7 @@ export function findInstallation(dir) {
 function call(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", cwd: os.homedir(), timeout: 35_000, ...options })
   if (result.status !== 0) throw new Error(`${command}: ${result.error?.message || result.stderr?.trim() || "عملیات ناموفق بود"}`)
-  return result.stdout.trim()
+  return result.stdout?.trim() ?? ""
 }
 
 function postgresTools() {
