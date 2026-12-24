@@ -74,6 +74,7 @@ medusa-config.ts.backup*
 !/deploy/start-services.sh
 !/deploy/stop-services.sh
 !/deploy/serve-admin.mjs
+!/deploy/container.sh
 
 nohup.out
 apps/backend/nohup.out

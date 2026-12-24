@@ -1,0 +1,7 @@
+services:
+  shop:
+    environment:
+      ATICO_DOCKER_PUBLIC: "1"
+    ports:
+      - "80:80"
+      - "443:443"

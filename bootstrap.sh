@@ -5,6 +5,8 @@ umask 077
 die() { printf '[atico] %s\n' "$*" >&2; exit 1; }
 
 bootstrap_user() {
+  docker=0
+  if [[ "${1:-}" == --docker ]]; then docker=1; shift; fi
   repo=https://github.com/KaizenixCore/atico-market.git
   target="${ATICO_SOURCE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/atico-market/source}"
   if ! command -v git >/dev/null; then
@@ -32,7 +34,7 @@ bootstrap_user() {
   else
     mkdir -p -- "$(dirname -- "$target")"
     git_version="$(git version)"
-    if [[ "$git_version" =~ ([0-9]+)\.([0-9]+) ]] && (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 25) )); then
+    if (( ! docker )) && [[ "$git_version" =~ ([0-9]+)\.([0-9]+) ]] && (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 25) )); then
       git clone --depth 1 --filter=blob:none --sparse --branch main "$repo" "$target"
       git -C "$target" config --local atico.sparseBootstrap true
     else
@@ -41,21 +43,26 @@ bootstrap_user() {
   fi
   if [[ "$(git -C "$target" config --local --bool --get atico.sparseBootstrap || true)" == true ]] &&
      [[ "$(git -C "$target" config --bool --get core.sparseCheckout || true)" == true ]]; then
-    # Git 2.34 treats `set --cone` as a path. Configure the mode via init.
-    if ! git -C "$target" sparse-checkout init --cone ||
-       ! git -C "$target" sparse-checkout set deploy/installer ||
-       [[ ! -r "$target/install.sh" || ! -r "$target/deploy/installer/server.mjs" ]]; then
-      printf '%s\n' '[atico] دریافت کامل فایل‌های فروشگاه برای بازیابی نصاب...' >&2
-      GIT_TERMINAL_PROMPT=0 git -C "$target" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=90 sparse-checkout disable \
-        || die "بازیابی کلون کامل نشد. اتصال به GitHub را بررسی کن و دوباره اجرا کن."
+    if (( docker )); then
+      git -C "$target" sparse-checkout disable
+    else
+      # Git 2.34 treats `set --cone` as a path. Configure the mode via init.
+      if ! git -C "$target" sparse-checkout init --cone ||
+         ! git -C "$target" sparse-checkout set deploy/installer ||
+         [[ ! -r "$target/install.sh" || ! -r "$target/deploy/installer/server.mjs" ]]; then
+        printf '%s\n' '[atico] دریافت کامل فایل‌های فروشگاه برای بازیابی نصاب...' >&2
+        GIT_TERMINAL_PROMPT=0 git -C "$target" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=90 sparse-checkout disable \
+          || die "بازیابی کلون کامل نشد. اتصال به GitHub را بررسی کن و دوباره اجرا کن."
+      fi
     fi
   fi
+  if (( docker )); then exec bash "$target/docker.sh" install "$@"; fi
   [[ -r "$target/install.sh" && -r "$target/deploy/installer/server.mjs" ]] \
     || die "فایل‌های راه‌اندازی نصاب در $target ناقص هستند. خروجی Git را بررسی کن."
   exec bash "$target/install.sh" "$@"
 }
 
-if (( EUID != 0 )); then bootstrap_user "$@"; fi
+if (( EUID != 0 )) || [[ "${1:-}" == --docker ]]; then bootstrap_user "$@"; fi
 
 [[ -r /etc/debian_version && -t 0 ]] || die "دستور را در ترمینال با کاربر عادی دارای sudo اجرا کن."
 printf '%s\n' '[atico] نام کاربر دارای sudo برای اجرای فروشگاه را وارد کن.' \

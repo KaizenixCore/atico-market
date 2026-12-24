@@ -30,6 +30,8 @@ function binPath(name) {
 export const SOURCE_ROOT = path.resolve(HERE, "..", "..")
 export const INSTALLER_DIR = path.resolve(HERE)
 export const SEED_DB = path.join(INSTALLER_DIR, "demo.sql.gz")
+const container = process.env.ATICO_DOCKER === "1"
+const serviceHost = container ? "0.0.0.0" : "127.0.0.1"
 
 export const DEFAULTS = {
   dir: SOURCE_ROOT,
@@ -74,6 +76,10 @@ export function normalizeConfig(raw = {}) {
   cfg.domain = String(cfg.domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
   cfg.https = cfg.https === true || cfg.https === "true" || cfg.https === "on"
   cfg.storeName = String(cfg.storeName ?? DEFAULTS.storeName).trim()
+  if (container) {
+    Object.assign(cfg, { dir: SOURCE_ROOT, mode: "production" })
+    for (const key of ["siteUrl", "backendUrl", "adminUrl"]) cfg[key] = DEFAULTS[key]
+  }
   cfg.backendPort = portOf(cfg.backendUrl, 9000)
   cfg.storefrontPort = portOf(cfg.siteUrl, 8000)
   cfg.adminPort = portOf(cfg.adminUrl, 3001)
@@ -177,7 +183,7 @@ function probePort(port) {
   return new Promise(resolve => {
     const probe = createServer()
     probe.once("error", () => resolve(null))
-    probe.listen(port, "127.0.0.1", () => {
+    probe.listen(port, serviceHost, () => {
       const bound = probe.address().port
       probe.close(() => resolve(bound))
     })
@@ -185,6 +191,7 @@ function probePort(port) {
 }
 
 export async function availableServiceUrls() {
+  if (container) return {}
   const urls = {}
   const selected = new Set()
   for (const key of ["siteUrl", "backendUrl", "adminUrl"]) {
@@ -317,7 +324,10 @@ export async function install(cfgRaw, hooks = {}) {
     // 5. npm install
     await step("npm-install", async () => {
       const r = await run("npm", ["ci", "--include=dev", "--prefer-offline", "--replace-registry-host=never", "--fetch-timeout=90000", "--fetch-retries=1", "--no-audit", "--no-fund"], { cwd: ROOT, hooks })
-      if (r.code !== 0) throw new Error("npm install failed")
+      if (r.code !== 0) {
+        const reason = r.stderr.match(/^npm (?:error|ERR!) (?:code|Invalid:|Missing:).*$/gm)?.slice(0, 3).join("، ")
+        throw new Error("نصب وابستگی‌های npm ناموفق بود" + (reason ? " (" + reason + ")" : ". جزئیات در گزارش نصب است."))
+      }
       const core = await run("npm", ["run","build","-w","@atico/content-core"], { cwd: ROOT, hooks })
       if (core.code !== 0) throw new Error("content-core build failed")
       return { ok: true }
@@ -383,7 +393,7 @@ export async function install(cfgRaw, hooks = {}) {
       const overrides = {
         NODE_ENV: cfg.mode === "production" ? "production" : "development",
         DATABASE_URL: dbUrl,
-        HOST: "127.0.0.1",
+        HOST: serviceHost,
         STORE_CORS: storeCors,
         ADMIN_CORS: adminCors,
         AUTH_CORS: authCors,
@@ -533,7 +543,7 @@ export async function install(cfgRaw, hooks = {}) {
       if (ntest.code !== 0 || (ntest.stderr || "").includes("conflicting server name")) { await priv("rm", ["-f", confPath]); throw new Error("تنظیمات وب‌سرور نامعتبر بود: " + (ntest.stderr || ntest.stdout).slice(-300)) }
       let rel = await priv("systemctl", ["reload", "nginx"])
       if (rel.code !== 0) rel = await priv(nginxBin, ["-s", "reload"])
-      if (rel.code !== 0) rel = await priv("systemctl", ["start", "nginx"])
+      if (rel.code !== 0) rel = container ? await priv(nginxBin, []) : await priv("systemctl", ["start", "nginx"])
       if (rel.code !== 0) throw new Error("اجرای وب‌سرور ناموفق بود: " + (rel.stderr || rel.stdout).slice(-300))
       for (let i = 0; i < 10; i++) {
         const probe = spawnSync("curl", ["-fsS", "-m", "5", "-H", `Host: ${cfg.domain}`, "http://127.0.0.1/ir"], { encoding: "utf8" })
@@ -577,6 +587,10 @@ export async function install(cfgRaw, hooks = {}) {
       return { ok: true }
     })
 
+    if (container) {
+      const stateHome = process.env.XDG_STATE_HOME
+      fs.writeFileSync(path.join(stateHome, "atico-market", "container-ready"), "", { mode: 0o600 })
+    }
     return {
       ok: true,
       urls: { site: cfg.siteUrl, backend: cfg.backendUrl, admin: cfg.adminUrl },

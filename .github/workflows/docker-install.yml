@@ -1,0 +1,29 @@
+name: Docker install and removal
+on:
+  push:
+    paths:
+      - .github/workflows/docker-install.yml
+      - Dockerfile
+      - compose*.yaml
+      - docker.sh
+      - install.sh
+      - uninstall.sh
+      - deploy/**
+      - package*.json
+      - apps/**/package.json
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.public.yaml config --quiet
+          docker compose up -d --build
+      - run: node deploy/installer/docker-smoke.mjs
+      - if: always()
+        run: docker compose down --volumes --rmi local

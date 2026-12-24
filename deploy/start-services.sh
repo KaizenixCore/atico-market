@@ -20,6 +20,8 @@ MODE="production"
 # shellcheck disable=SC1091
 [ -f "$SCRIPT_DIR/runtime.conf" ] && . "$SCRIPT_DIR/runtime.conf"
 : "${BACKEND_PORT:=9000}" "${STOREFRONT_PORT:=8000}" "${ADMIN_PORT:=3001}"
+service_host=127.0.0.1
+if [[ "${ATICO_DOCKER:-}" == 1 ]]; then service_host=0.0.0.0; fi
 RUN_DIR="$SCRIPT_DIR/run"
 LOG_DIR="$SCRIPT_DIR/logs"
 mkdir -p "$RUN_DIR" "$LOG_DIR"
@@ -63,19 +65,19 @@ wait_http() {
 echo "== Atico start ($MODE) in $ROOT =="
 
 if [ "$MODE" = "dev" ]; then
-  start_one backend "$ROOT/apps/backend" npx medusa develop -H 127.0.0.1 -p "$BACKEND_PORT"
+  start_one backend "$ROOT/apps/backend" npx medusa develop -H "$service_host" -p "$BACKEND_PORT"
 else
-  start_one backend "$ROOT/apps/backend/.medusa/server" env NODE_ENV=production "$ROOT/node_modules/.bin/medusa" start -H 127.0.0.1 -p "$BACKEND_PORT"
+  start_one backend "$ROOT/apps/backend/.medusa/server" env NODE_ENV=production "$ROOT/node_modules/.bin/medusa" start -H "$service_host" -p "$BACKEND_PORT"
 fi
 wait_http backend "http://127.0.0.1:$BACKEND_PORT/health" 90
 if [[ ${1:-} == --backend-only ]]; then exit 0; fi
 
 if [ "$MODE" = "dev" ]; then
-  start_one storefront "$ROOT/apps/storefront" npx next dev -H 127.0.0.1 -p "$STOREFRONT_PORT"
-  start_one admin "$ROOT/apps/admin" npx vite --host 127.0.0.1 --port "$ADMIN_PORT" --strictPort
+  start_one storefront "$ROOT/apps/storefront" npx next dev -H "$service_host" -p "$STOREFRONT_PORT"
+  start_one admin "$ROOT/apps/admin" npx vite --host "$service_host" --port "$ADMIN_PORT" --strictPort
 else
-  start_one storefront "$ROOT/apps/storefront" npx next start -H 127.0.0.1 -p "$STOREFRONT_PORT"
-  start_one admin "$ROOT" node deploy/serve-admin.mjs --host 127.0.0.1 --port "$ADMIN_PORT" --dist apps/admin/dist
+  start_one storefront "$ROOT/apps/storefront" npx next start -H "$service_host" -p "$STOREFRONT_PORT"
+  start_one admin "$ROOT" node deploy/serve-admin.mjs --host "$service_host" --port "$ADMIN_PORT" --dist apps/admin/dist
 fi
 wait_http storefront "http://127.0.0.1:$STOREFRONT_PORT/ir" 120
 wait_http admin "http://127.0.0.1:$ADMIN_PORT/atico-secure-2026/login" 60

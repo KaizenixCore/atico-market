@@ -22,7 +22,7 @@ import { findInstallation, removalPlan, REMOVAL_STEPS } from "./maintenance.mjs"
 import { availableServiceUrls, domainSupport, preflight, testDb, install, DEFAULTS, SOURCE_ROOT, SEED_DB } from "./engine.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const HOST = "127.0.0.1"
+const HOST = process.env.ATICO_DOCKER === "1" ? "0.0.0.0" : "127.0.0.1"
 let PORT = Number(process.env.WIZARD_PORT || 8787)
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("WIZARD_PORT must be an unprivileged TCP port")
 
@@ -303,7 +303,7 @@ server.on("error", (error) => {
 })
 
 server.on("listening", () => {
-  const url = `http://${HOST}:${PORT}/#${session}`
+  const url = `http://127.0.0.1:${PORT}/#${session}`
   console.log(`[installer] wizard at ${url}`)
   console.log("[installer] ترمینال را باز نگه دار. اگر مرورگر باز نشد، لینک کامل بالا را باز کن.")
   if (process.env.SSH_CONNECTION || process.env.SSH_TTY || process.env.SSH_CLIENT) {
