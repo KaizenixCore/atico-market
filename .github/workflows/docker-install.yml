@@ -18,26 +18,38 @@ permissions:
   contents: read
 jobs:
   ubuntu-prerequisites:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
-          docker run --rm --privileged \
-            --mount "type=bind,source=$PWD/deploy/docker-host.sh,target=/tmp/docker-host.sh,readonly" \
-            ubuntu:22.04 bash -euc '
-              die() { printf "%s\n" "$*" >&2; exit 1; }
-              . /tmp/docker-host.sh
-              if command -v docker; then die "Expected a clean Ubuntu image"; fi
-              mkdir -p /etc/docker
-              printf "%s\n" "{\"storage-driver\":\"vfs\",\"iptables\":false,\"bridge\":\"none\"}" > /etc/docker/daemon.json
-              docker_connect install
-              docker info --format "{{.OSType}}"
-              docker compose version
-              docker buildx version
-              docker_admin() { die "Unexpected system change on repeat run: $*"; }
-              docker_connect install
-            '
+          # The hosted runner is disposable. Reset its preinstalled Docker packages.
+          packages=()
+          for package in docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin docker.io docker-compose-v2 docker-buildx; do
+            if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]]; then
+              packages+=("$package")
+            fi
+          done
+          if (( ${#packages[@]} )); then sudo apt-get remove -y "${packages[@]}"; fi
+          if command -v docker; then
+            echo "::error::The fresh Ubuntu test still has a Docker executable."
+            exit 1
+          fi
+          sudo bash -euc '
+            die() { printf "%s\n" "$*" >&2; exit 1; }
+            . "$1"
+            docker_connect install
+            docker info --format "{{.OSType}}"
+            docker compose version
+            docker buildx version
+
+            systemctl stop docker.service docker.socket
+            docker_connect install
+            systemctl is-active --quiet docker
+
+            docker_admin() { die "Unexpected system change on repeat run: $*"; }
+            docker_connect install
+          ' -- "$PWD/deploy/docker-host.sh"
   lifecycle:
     runs-on: ubuntu-latest
     timeout-minutes: 30

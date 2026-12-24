@@ -73,8 +73,10 @@ docker_connect() {
       printf '%s\n' '[atico] راه‌اندازی سرویس محلی Docker...'
       if [[ -d /run/systemd/system ]]; then
         docker_admin systemctl enable --now docker || die "سرویس Docker بالا نیامد. گزارش systemctl status docker را بررسی کن."
-      else
+      elif [[ -x /etc/init.d/docker ]]; then
         docker_admin service docker start || die "سرویس Docker بالا نیامد."
+      else
+        die "برای راه‌اندازی خودکار سرویس Docker، Ubuntu را با systemd اجرا کن."
       fi
       for (( attempt=0; attempt<15; attempt++ )); do
         if engine="$("${docker_client[@]}" info --format '{{.OSType}}' 2>/dev/null)"; then break; fi
