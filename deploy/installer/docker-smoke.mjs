@@ -94,7 +94,7 @@ async function verifyDomain() {
   for (const route of ["/ir", "/health", "/atico-secure-2026/login"]) {
     await until("public HTTP routing " + route, async () => {
       try {
-        return (await fetch("http://127.0.0.1" + route, {
+        return (await fetch("http://127.0.0.1:" + (process.env.ATICO_HTTP_PORT || "80") + route, {
           headers: { Host: "atico.test" }, signal: AbortSignal.timeout(5000),
         })).ok
       } catch { return false }

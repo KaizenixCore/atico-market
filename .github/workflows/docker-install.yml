@@ -25,13 +25,20 @@ jobs:
         mode: [local, public]
     env:
       ATICO_TEST_PUBLIC: ${{ matrix.mode == 'public' && '1' || '0' }}
+      ATICO_HTTP_PORT: "18080"
+      ATICO_HTTPS_PORT: "18443"
       COMPOSE_FILE: ${{ matrix.mode == 'public' && 'compose.yaml:compose.public.yaml' || 'compose.yaml' }}
     steps:
       - uses: actions/checkout@v4
       - run: |
           docker compose config --quiet
           docker compose -f compose.yaml -f compose.public.yaml config --quiet
-          docker compose up -d --build
+          if ! docker compose --ansi never up -d --build > "$RUNNER_TEMP/compose-build.log" 2>&1; then
+            cat "$RUNNER_TEMP/compose-build.log"
+            error=$(tail -n 8 "$RUNNER_TEMP/compose-build.log" | paste -sd ' ' -)
+            echo "::error::$error"
+            exit 1
+          fi
       - run: node deploy/installer/docker-smoke.mjs
       - if: always()
         run: docker compose down --volumes --rmi local
