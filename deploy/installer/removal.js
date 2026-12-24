@@ -43,11 +43,10 @@ function render(status) {
     putItem("دیتابیس و کاربر فروشگاه", plan.dbName + " / " + plan.dbUser)
     if (plan.config) putItem("مسیر اختصاصی nginx", plan.config)
     if (plan.certificate) putItem("گواهی اختصاصی TLS", plan.certificate)
-    el("confirmation-label").textContent = "عبارت «" + plan.confirmation + "» را وارد کن."
+    el("confirm-db").textContent = plan.dbName
     el("inventory").hidden = false
   }
-  el("form").hidden = status.running || !!status.result?.ok
-  el("submit").disabled = el("confirmation").value.trim() !== plan.confirmation
+  el("removal-actions").hidden = status.running || !!status.result?.ok
   el("progress").hidden = !status.running && !status.result
   if (el("progress").hidden) return
 
@@ -87,17 +86,22 @@ async function refresh(retry = false) {
   }
 }
 
-el("confirmation").addEventListener("input", () => { el("submit").disabled = el("confirmation").value.trim() !== plan?.confirmation })
-el("form").addEventListener("submit", async event => {
-  event.preventDefault()
-  el("submit").disabled = true
+const dialog = el("confirm-dialog")
+const start = el("start")
+start.addEventListener("click", () => { if (plan) dialog.showModal() })
+el("cancel").addEventListener("click", () => dialog.close())
+el("confirm").addEventListener("click", async () => {
+  if (!dialog.open || start.disabled) return
+  start.disabled = true
+  dialog.close()
   clearTimeout(timer)
   try {
-    await request("removal", { confirmation: el("confirmation").value.trim() })
+    await request("removal", { confirmation: plan.confirmation })
     await refresh(true)
   } catch (error) {
     showError(error.message)
-    el("submit").disabled = false
+  } finally {
+    start.disabled = false
   }
 })
 el("finish").addEventListener("click", async () => {

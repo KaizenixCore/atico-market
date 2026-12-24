@@ -28,11 +28,10 @@ main{display:grid;grid-template-columns:1.12fr .88fr;gap:16px;align-items:start}
 .items{margin:0;padding:0;list-style:none}
 .items li{padding:9px 0;border-bottom:1px solid var(--border)}
 .items li:last-child{border-bottom:0}
-.item-label{display:block;font-weight:750}
-code{display:inline-block;font:13px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;direction:ltr}
-.notice{color:#762321;background:#fff0eb;border:1px solid #f0c7bd;border-radius:11px;padding:10px 12px;margin:12px 0}
-label{display:block;font-weight:700;margin-bottom:6px}
-input{display:block;width:100%;border:1px solid #b7bdad;background:#fdfdf8;border-radius:10px;padding:10px 12px;font:inherit;color:inherit}
+.item-dialog{width:min(460px,calc(100% - 28px));color:inherit;box-shadow:0 20px 70px #27332433}
+dialog::backdrop{background:#1b261a80}
+.dialog-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.dialog-actions button.secondary{background:#eef1e8;color:var(--text);border:1px solid var(--border)}
 button{border:0;border-radius:10px;font:750 14px/1.5 Vazirmatn,Tahoma,sans-serif;padding:11px 16px;cursor:pointer;background:var(--green);color:white;margin-top:12px}
 button.danger{background:var(--red)}
 button:disabled{opacity:.55;cursor:not-allowed}
@@ -58,18 +57,24 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </section>
 <main>
 <section class="card" id="inventory" hidden><h2>موارد پاک‌سازی</h2><ul class="items" id="items"></ul><p class="muted">بسته‌های سیستم و منابع مشترک حفظ می‌شوند.</p></section>
-<form class="card" id="form" hidden>
-<h2>تأیید حذف دائمی</h2>
+<section class="card" id="removal-actions" hidden>
+<h2>حذف دائمی</h2>
 <p class="notice">محصولات، سفارش‌ها، مشتریان و فایل‌های این نصب حذف می‌شوند. اگر به آن‌ها نیاز داری، پیش از ادامه پشتیبان بگیر.</p>
-<label for="confirmation" id="confirmation-label"></label>
-<input id="confirmation" autocomplete="off" spellcheck="false" required>
-<button class="danger" id="submit" disabled>شروع پاک‌سازی</button>
-</form>
+<button class="danger" id="start" type="button" aria-haspopup="dialog">شروع پاک‌سازی</button>
+</section>
 <section class="card" id="progress" hidden aria-labelledby="progress-title">
 <h2 id="progress-title">گزارش پاک‌سازی</h2><ul class="items" id="steps"></ul>
 <p id="result" role="status"></p><button id="finish" type="button" hidden>پایان و بستن پاک‌کننده</button>
 </section>
 </main>
+<dialog class="card" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+<h2 id="confirm-title">حذف دائمی این فروشگاه؟</h2>
+<p id="confirm-description">دیتابیس <code id="confirm-db"></code> و فایل‌های این نصب حذف می‌شوند. این کار قابل بازگشت نیست.</p>
+<div class="dialog-actions">
+<button id="cancel" class="secondary" type="button" autofocus>انصراف</button>
+<button id="confirm" class="danger" type="button">حذف دائمی فروشگاه</button>
+</div>
+</dialog>
 <p id="error" class="notice" role="alert" hidden></p>
 </div>
 </body>
