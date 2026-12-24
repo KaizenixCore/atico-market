@@ -37,7 +37,13 @@ start_one() {
     echo "[$name] already running (pid $(cat "$RUN_DIR/$name.pid"))"
     return 0
   fi
-  ( cd "$1" || exit 1; shift; nohup setsid "$@" >> "$LOG_DIR/$name.log" 2>&1 < /dev/null & echo $! > "$RUN_DIR/$name.pid" )
+  (
+    cd "$1" || exit 1
+    shift
+    if command -v setsid >/dev/null; then set -- setsid "$@"; fi
+    nohup "$@" >> "$LOG_DIR/$name.log" 2>&1 < /dev/null &
+    echo $! > "$RUN_DIR/$name.pid"
+  )
   echo "[$name] started (pid $(cat "$RUN_DIR/$name.pid")) -> $LOG_DIR/$name.log"
 }
 

@@ -1,204 +1,228 @@
 #!/usr/bin/env bash
-# Atico Market shop-builder installer.
-#
-# Usage:
-#   bash install.sh                 (as a normal user) installs missing prerequisites,
-#                                    starts a private PostgreSQL cluster and opens the wizard.
-#   bash install.sh --prerequisites (as root) only installs Linux prerequisites.
-#
-# All services listen on 127.0.0.1 only. The wizard configures a domain/reverse
-# proxy through nginx (using sudo) when the user enters one.
+# Start the web installer as the user who will run the shop.
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "$0")"
 
-export DEBIAN_FRONTEND=noninteractive
-
-log() { printf '\033[1;36m[atico]\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33m[atico]\033[0m %s\n' "$*" >&2; }
-die() { printf '\033[1;31m[atico]\033[0m %s\n' "$*" >&2; exit 1; }
-
-IS_ROOT=0
-[[ ${EUID:-$(id -u)} -eq 0 ]] && IS_ROOT=1
-if [[ $IS_ROOT -eq 0 ]] && ! command -v sudo >/dev/null 2>&1; then
-  die "برای نصب پیش‌نیازها و تنظیم وب‌سرور به دسترسی sudo نیاز است. با کاربر root یا کاربر دارای sudo اجرا کن."
-fi
-as_root() { if [[ $IS_ROOT -eq 1 ]]; then "$@"; else sudo "$@"; fi; }
-sudo_nopass() { if [[ $IS_ROOT -eq 1 ]]; then return 0; fi; sudo -n true 2>/dev/null; }
-
-detect_pm() {
-  local pm
-  for pm in apt-get dnf yum zypper pacman; do
-    if command -v "$pm" >/dev/null 2>&1; then echo "$pm"; return 0; fi
-  done
-  echo none
+log() { printf '[atico] %s\n' "$*"; }
+warn() { log "$*" >&2; }
+die() { warn "$*"; exit 1; }
+has() { command -v "$1" >/dev/null 2>&1; }
+as_root() {
+  if (( EUID == 0 )); then "$@"
+  elif has sudo; then sudo "$@"
+  else die "برای نصب بسته‌های سیستمی، از کاربر دارای sudo استفاده کن یا ابتدا bash install.sh --prerequisites را با root اجرا کن."
+  fi
 }
 
-node_ok() {
-  command -v node >/dev/null 2>&1 || return 1
-  local major
-  major="$(node -e 'process.stdout.write(process.versions.node.split(".")[0])' 2>/dev/null || echo 0)"
-  [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 20 ))
-}
-
-install_node() {
-  local pm="$1"
-  log "نصب Node.js 20+ ..."
-  case "$pm" in
-    apt-get)
-      curl -fsSL https://deb.nodesource.com/setup_20.x -o /tmp/nodesource_setup.sh
-      as_root bash /tmp/nodesource_setup.sh
-      as_root apt-get install -y nodejs
-      ;;
-    dnf|yum)
-      curl -fsSL https://rpm.nodesource.com/setup_20.x -o /tmp/nodesource_setup.sh
-      as_root bash /tmp/nodesource_setup.sh
-      as_root "$pm" install -y nodejs
-      ;;
-    zypper)
-      as_root zypper --non-interactive install nodejs24 npm24 \
-        || as_root zypper --non-interactive install nodejs22 npm22 \
-        || as_root zypper --non-interactive install nodejs20 npm20
-      ;;
-    pacman)
-      as_root pacman -S --noconfirm nodejs npm
-      ;;
+prerequisites=0
+local_only=0
+for arg in "$@"; do
+  case "$arg" in
+    --prerequisites) prerequisites=1 ;;
+    --local) local_only=1 ;;
+    --no-browser) export ATICO_NO_BROWSER=1 ;;
+    --help|-h) log "bash install.sh [--local] [--no-browser] [--prerequisites]"; exit 0 ;;
+    *) die "گزینهٔ ناشناخته: $arg" ;;
   esac
-}
+done
 
-install_prerequisites() {
-  local pm; pm="$(detect_pm)"
-  [[ "$pm" != none ]] || die "مدیر بسته (apt-get / dnf / zypper / pacman) پیدا نشد؛ پیش‌نیازها را دستی نصب کن: Node.js 20+، npm، PostgreSQL، nginx، git، curl، build tools، Python 3"
-  log "تشخیص سیستم‌عامل: مدیر بسته $pm — نصب پیش‌نیازها (ممکن است چند دقیقه طول بکشد)..."
-  case "$pm" in
-    apt-get)
-      as_root apt-get update -y
-      as_root apt-get install -y git curl ca-certificates build-essential python3 postgresql postgresql-client nginx
-      node_ok || install_node apt-get
-      as_root apt-get install -y certbot python3-certbot-nginx || true
-      ;;
-    dnf|yum)
-      as_root "$pm" install -y git curl gcc-c++ make python3 postgresql-server postgresql nginx
-      node_ok || install_node "$pm"
-      as_root "$pm" install -y certbot python3-certbot-nginx || as_root "$pm" install -y certbot || true
-      ;;
-    zypper)
-      as_root zypper --non-interactive --gpg-auto-import-keys refresh || true
-      as_root zypper --non-interactive install git curl ca-certificates gcc-c++ make python3 postgresql-server postgresql nginx
-      node_ok || install_node zypper
-      as_root zypper --non-interactive install certbot python3-certbot-nginx || as_root zypper --non-interactive install certbot || true
-      ;;
-    pacman)
-      as_root pacman -Sy --noconfirm git curl base-devel python postgresql nginx nodejs npm
-      as_root pacman -S --noconfirm certbot certbot-nginx || true
-      ;;
-  esac
-}
-
-if [[ ${1:-} == --prerequisites ]]; then
-  install_prerequisites
-  log "پیش‌نیازها نصب شدند."
-  exit 0
+platform="$(uname -s)"
+case "$platform" in
+  Linux|Darwin) ;;
+  *) die "این نصاب روی Linux و macOS اجرا می‌شود. در ویندوز از Ubuntu داخل WSL2 استفاده کن." ;;
+esac
+if (( EUID == 0 && ! prerequisites )); then
+  die "فروشگاه را با کاربر عادی اجرا کن. برای نصب بسته‌ها با root از bash install.sh --prerequisites استفاده کن."
 fi
+[[ "$platform" != Darwin ]] || local_only=1
 
-if [[ $IS_ROOT -eq 1 ]]; then
-  install_prerequisites
-  log "پیش‌نیازها آماده شدند. حالا install.sh را با کاربر عادی (کاربری که فروشگاه را اجرا می‌کند) اجرا کن."
-  exit 0
-fi
-
-refresh_pg_path() {
-  if command -v pg_config >/dev/null 2>&1; then PATH="$(pg_config --bindir):$PATH"; fi
-  local d
-  for d in /usr/lib/postgresql/*/bin /usr/pgsql-*/bin /usr/local/pgsql/bin; do
-    [[ -d "$d" ]] && PATH="$d:$PATH"
+export PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/atico-market"
+pg_major=""
+if [[ -f "$state/db/PG_VERSION" ]]; then pg_major="$(< "$state/db/PG_VERSION")"; fi
+pm=""
+for candidate in apt-get dnf yum zypper pacman brew; do
+  if has "$candidate"; then pm="$candidate"; break; fi
+done
+if [[ "$platform" == Darwin ]]; then
+  pm=""
+  for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [[ -x "$brew_bin" ]]; then export PATH="${brew_bin%/*}:$PATH"; break; fi
   done
-  export PATH
-}
-
-# On some distros (openSUSE, Debian) nginx lives in /usr/sbin, which is not in a
-# normal user's PATH. Add the admin dirs so nginx/certbot checks and the wizard
-# engine can find them.
-refresh_sbin_path() {
-  local d
-  for d in /usr/sbin /sbin /usr/local/sbin; do
-    [[ -d "$d" ]] && case ":$PATH:" in *":$d:"*) ;; *) PATH="$PATH:$d" ;; esac
-  done
-  export PATH
-}
-
-nginx_ok() {
-  command -v nginx >/dev/null 2>&1 && return 0
-  [[ -x /usr/sbin/nginx || -x /sbin/nginx ]]
-}
-
-refresh_pg_path
-refresh_sbin_path
-
-missing_prereqs() {
-  local missing=()
-  node_ok || missing+=("node>=20")
-  command -v npm >/dev/null || missing+=("npm")
-  command -v initdb >/dev/null || missing+=("postgresql")
-  command -v pg_ctl >/dev/null || missing+=("pg_ctl")
-  command -v psql >/dev/null || missing+=("psql")
-  command -v pg_dump >/dev/null || missing+=("pg_dump")
-  command -v curl >/dev/null || missing+=("curl")
-  command -v git >/dev/null || missing+=("git")
-  nginx_ok || missing+=("nginx")
-  echo "${missing[*]:-}"
-}
-
-missing="$(missing_prereqs)"
-if [[ -n "$missing" ]]; then
-  log "پیش‌نیازهای زیر پیدا نشدند: $missing"
-  install_prerequisites
-  refresh_pg_path
-  refresh_sbin_path
-  hash -r 2>/dev/null || true
-  missing="$(missing_prereqs)"
-  [[ -z "$missing" ]] || die "نصب خودکار پیش‌نیازها کامل نشد. موارد باقی‌مانده: $missing — لطفاً دستی نصب کن یا install.sh --prerequisites را با root اجرا کن."
-fi
-
-# Keep sudo credentials fresh while the wizard runs (needed for nginx/domain setup).
-if [[ $IS_ROOT -eq 0 ]]; then
-  if sudo_nopass; then
-    :
-  elif [[ -t 0 || -t 1 ]]; then
-    log "برای تنظیم دامنه و وب‌سرور، رمز sudo را یک بار وارد کن:"
-    if sudo -v; then
-      ( while sleep 45; do sudo -n true 2>/dev/null || exit 0; done ) &
-    else
-      warn "دسترسی sudo تأیید نشد؛ حالت «دامنهٔ اختصاصی» در نصاب در دسترس نخواهد بود (حالت 127.0.0.1 کار می‌کند)."
-    fi
-  else
-    warn "sudo بدون رمز در دسترس نیست؛ برای حالت دامنه نصاب را داخل ترمینال اجرا کن."
+  if has brew; then
+    pm=brew
+    brew_prefix="$(brew --prefix)"
+    export PATH="$PATH:$brew_prefix/opt/node@22/bin"
   fi
 fi
 
-node -e 'if (+process.versions.node.split(".")[0]<20) {console.error("Install Node.js 20+ first");process.exit(1)}'
+find_postgres() {
+  local dir version tool pg_config_dir=""
+  if has pg_config; then pg_config_dir="$(pg_config --bindir)"; fi
+  local dirs=()
+  if [[ "$pm" == brew ]]; then dirs+=("$brew_prefix"/opt/postgresql*/bin); fi
+  IFS=: read -r -a path_dirs <<< "$PATH"
+  dirs+=("${path_dirs[@]}" "$pg_config_dir" /usr/lib/postgresql/*/bin /usr/lib/postgresql*/bin /usr/pgsql-*/bin /usr/local/pgsql/bin)
+  for dir in "${dirs[@]}"; do
+    [[ -n "$dir" && -x "$dir/initdb" ]] || continue
+    for tool in pg_ctl psql pg_dump; do [[ -x "$dir/$tool" ]] || continue 2; done
+    version="$("$dir/initdb" --version)" || continue
+    [[ "$version" =~ ([0-9]+)\.[0-9]+ ]] || continue
+    (( BASH_REMATCH[1] >= 14 )) || continue
+    [[ -z "$pg_major" || "${BASH_REMATCH[1]}" == "$pg_major" ]] || continue
+    export PATH="$dir:$PATH"
+    return 0
+  done
+  return 1
+}
 
-state="${XDG_STATE_HOME:-$HOME/.local/state}/atico-market"
+node_ok() {
+  has node && node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 20 || (major === 20 && minor >= 9) ? 0 : 1)' 2>/dev/null
+}
+
+install_packages() {
+  case "$pm" in
+    apt-get) as_root apt-get install -y --no-install-recommends "$@" ;;
+    dnf|yum) as_root "$pm" install -y "$@" ;;
+    zypper) as_root zypper --non-interactive install "$@" ;;
+    pacman) as_root pacman -S --needed --noconfirm "$@" ;;
+    brew) brew install "$@" ;;
+    *) return 1 ;;
+  esac
+}
+
+refresh_packages() {
+  if [[ "$pm" == apt-get && "${apt_ready:-0}" == 0 ]]; then
+    as_root apt-get update
+    apt_ready=1
+  fi
+}
+
+packages=()
+for program in git curl python3 make g++; do
+  if has "$program"; then continue; fi
+  # Apple's developer toolchain supplies make and g++.
+  if [[ "$platform" == Darwin && "$program" != python3 ]]; then
+    die "ابزار Xcode Command Line Tools لازم است. xcode-select --install را اجرا کن."
+  fi
+  case "$pm:$program" in
+    apt-get:curl|zypper:curl) packages+=(curl ca-certificates) ;;
+    apt-get:g++|apt-get:make) packages+=(build-essential) ;;
+    dnf:g++|yum:g++|zypper:g++) packages+=(gcc-c++) ;;
+    pacman:g++) packages+=(gcc) ;;
+    pacman:python3|brew:python3) packages+=(python) ;;
+    *) packages+=("$program") ;;
+  esac
+done
+
+if ! find_postgres; then
+  [[ -z "$pg_major" ]] || die "دیتابیس موجود به PostgreSQL $pg_major نیاز دارد. همان نسخه را نصب کن؛ داده‌ها در $state/db هستند."
+  case "$pm" in
+    apt-get) packages+=(postgresql postgresql-client) ;;
+    dnf|yum|zypper) packages+=(postgresql-server postgresql) ;;
+    pacman) packages+=(postgresql) ;;
+    brew) packages+=(postgresql@17) ;;
+    *) die "PostgreSQL 14+ با ابزارهای initdb، pg_ctl، psql و pg_dump لازم است. در macOS می‌توانی از Homebrew استفاده کنی." ;;
+  esac
+fi
+if [[ -n "${packages[*]:-}" ]]; then
+  log "نصب بسته‌های موردنیاز: ${packages[*]}"
+  refresh_packages
+  install_packages "${packages[@]}" || die "نصب بسته‌ها کامل نشد. خروجی مدیر بسته را بررسی کن."
+fi
+
+if ! node_ok || ! has npm; then
+  log "بررسی نصب Node.js و npm..."
+  case "$pm" in
+    apt-get|dnf|yum)
+      if node_ok && ! has npm; then
+        refresh_packages
+        install_packages npm
+      else
+        if [[ "$pm" == apt-get ]]; then node_repo=deb; else node_repo=rpm; fi
+        node_setup="$(mktemp)"
+        trap 'rm -f -- "$node_setup"' EXIT
+        curl -fsSL "https://$node_repo.nodesource.com/setup_22.x" -o "$node_setup"
+        as_root bash < "$node_setup"
+        rm -f -- "$node_setup"
+        trap - EXIT
+        install_packages nodejs
+      fi
+      ;;
+    zypper)
+      install_packages nodejs22 npm22 || install_packages nodejs24 npm24 || install_packages nodejs20 npm20 ;;
+    pacman) install_packages nodejs npm ;;
+    brew)
+      install_packages node@22
+      export PATH="$brew_prefix/opt/node@22/bin:$PATH" ;;
+    *) die "Node.js 20.9 یا جدیدتر و npm را نصب کن." ;;
+  esac
+fi
+hash -r
+node_ok && has npm || die "Node.js 20.9+ و npm لازم‌اند. نسخه‌ای که در PATH قرار دارد را بررسی کن."
+find_postgres || die "ابزارهای PostgreSQL کامل نیستند."
+
+certbot_nginx_ok() {
+  has certbot || return 1
+  local dirs result=1
+  dirs="$(mktemp -d)"
+  if certbot plugins --config-dir "$dirs/config" --logs-dir "$dirs/log" --work-dir "$dirs/work" 2>/dev/null | grep -E '^\* nginx' >/dev/null; then result=0; fi
+  rm -rf -- "$dirs"
+  return "$result"
+}
+
+if (( ! local_only )) && { (( EUID == 0 )) || has sudo; }; then
+  if ! has nginx || ! certbot_nginx_ok; then
+    log "بررسی بسته‌های دامنه و HTTPS..."
+    refresh_packages
+    if ! has nginx; then install_packages nginx || warn "nginx نصب نشد؛ نصب محلی در دسترس است."; fi
+    if ! certbot_nginx_ok; then
+      case "$pm" in
+        apt-get|dnf|yum|zypper) install_packages certbot python3-certbot-nginx || warn "افزونهٔ HTTPS در مخزن بسته‌ها در دسترس نیست." ;;
+        pacman) install_packages certbot certbot-nginx || warn "افزونهٔ HTTPS نصب نشد." ;;
+      esac
+    fi
+  fi
+fi
+if (( prerequisites )); then log "پیش‌نیازهای نصب محلی آماده‌اند."; exit 0; fi
+
+export ATICO_DOMAIN_ENABLED=0
+if (( ! local_only )) && has sudo && has nginx; then
+  if ! sudo -n true 2>/dev/null && [[ -t 0 ]]; then
+    log "برای فعال‌کردن تنظیم دامنه دسترسی sudo را تأیید کن:"
+    sudo -v || warn "فقط نصب محلی در دسترس است."
+  fi
+  if sudo -n true 2>/dev/null; then export ATICO_DOMAIN_ENABLED=1; fi
+fi
+
 mkdir -p "$state"
 export ATICO_PGPORT="${ATICO_PGPORT:-55432}"
-[[ "$ATICO_PGPORT" =~ ^[0-9]+$ ]] || die "ATICO_PGPORT نامعتبر است"
+[[ "$ATICO_PGPORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( ATICO_PGPORT >= 1024 && ATICO_PGPORT <= 65535 )) || die "ATICO_PGPORT نامعتبر است"
 
+if [[ -s "$state/db/postmaster.pid" ]] && pg_ctl -D "$state/db" status >/dev/null 2>&1; then
+  ATICO_PGPORT="$(sed -n '4p' "$state/db/postmaster.pid")"
+  log "استفاده از PostgreSQL موجود روی پورت $ATICO_PGPORT"
+fi
 if [[ ! -s "$state/postgres.password" ]]; then
+  [[ ! -e "$state/db/PG_VERSION" ]] || die "فایل رمز دیتابیس موجود پیدا نشد: $state/postgres.password"
   (set -o noclobber; node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))' > "$state/postgres.password")
 fi
 chmod 600 "$state/postgres.password"
-
-if [[ ! -e "$state/db/PG_VERSION" ]]; then
-  log "ساخت دیتابیس محلی PostgreSQL در $state/db ..."
+if [[ ! -f "$state/db/PG_VERSION" ]]; then
+  log "ساخت PostgreSQL اختصاصی در $state/db"
   initdb -D "$state/db" -U postgres --encoding=UTF8 --locale=C --auth=scram-sha-256 --pwfile="$state/postgres.password" >/dev/null
 fi
 if ! pg_ctl -D "$state/db" status >/dev/null 2>&1; then
-  log "راه‌اندازی PostgreSQL روی 127.0.0.1:$ATICO_PGPORT ..."
-  pg_ctl -D "$state/db" -l "$state/postgres.log" -o "-h 127.0.0.1 -p $ATICO_PGPORT -k '$state'" -w start >/dev/null
+  log "راه‌اندازی PostgreSQL روی 127.0.0.1:$ATICO_PGPORT"
+  pg_ctl -D "$state/db" -l "$state/postgres.log" -o "-h 127.0.0.1 -p $ATICO_PGPORT -c unix_socket_directories=''" -w start >/dev/null \
+    || die "PostgreSQL بالا نیامد. پورت $ATICO_PGPORT و گزارش $state/postgres.log را بررسی کن."
 fi
 
 export ATICO_PG_ADMIN_PASSWORD
 ATICO_PG_ADMIN_PASSWORD="$(< "$state/postgres.password")"
+PGCONNECT_TIMEOUT=5 PGPASSWORD="$ATICO_PG_ADMIN_PASSWORD" psql -X -w -h 127.0.0.1 -p "$ATICO_PGPORT" -U postgres -d postgres -tAc 'SELECT 1' >/dev/null \
+  || die "اتصال به PostgreSQL نصاب برقرار نشد. پورت و فایل رمز دیتابیس را بررسی کن."
 
-log "باز کردن نصاب گرافیکی..."
+log "راه‌اندازی نصاب گرافیکی..."
 exec node deploy/installer/server.mjs

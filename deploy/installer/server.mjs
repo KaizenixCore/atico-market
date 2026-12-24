@@ -12,15 +12,16 @@
  *   GET  /api/progress -> {steps, log, result, running}
  */
 import { randomBytes } from "node:crypto"
+import { spawn, spawnSync } from "node:child_process"
 import http from "node:http"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { normalizeConfig, preflight, testDb, install, DEFAULTS, SOURCE_ROOT, SEED_DB } from "./engine.mjs"
+import { domainSupport, preflight, testDb, install, DEFAULTS, SOURCE_ROOT, SEED_DB } from "./engine.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const HOST = "127.0.0.1"
-const PORT = Number(process.env.WIZARD_PORT || 8787)
+let PORT = Number(process.env.WIZARD_PORT || 8787)
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("WIZARD_PORT must be an unprivileged TCP port")
 
 const session = randomBytes(32).toString("hex")
@@ -44,7 +45,7 @@ function json(res, status, obj) {
 
 function isLocalRequest(req) {
   const host = (req.headers.host || "").toLowerCase()
-  if (!new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`]).has(host)) return false
+  if (!/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(host)) return false
   return req.method === "GET" || req.headers.origin === `http://${host}`
 
 }
@@ -82,7 +83,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/api/info") {
     return json(res, 200, {
-      defaults: DEFAULTS,
+      defaults: { ...DEFAULTS, seed: fs.existsSync(SEED_DB) },
+      domain: domainSupport(),
+      managedDatabase: !!process.env.ATICO_PG_ADMIN_PASSWORD,
       sourceRoot: SOURCE_ROOT,
       seedAvailable: fs.existsSync(SEED_DB),
     })
@@ -143,7 +146,48 @@ const server = http.createServer(async (req, res) => {
   res.end("Not Found")
 })
 
-server.listen(PORT, HOST, () => {
-  console.log(`[installer] wizard at http://${HOST}:${PORT}/#${session}`)
-  console.log(`[installer] source: ${SOURCE_ROOT}`)
+function openBrowser(url) {
+  if (process.env.ATICO_NO_BROWSER === "1" || process.env.SSH_CONNECTION || process.env.SSH_TTY || process.env.SSH_CLIENT) return
+  const desktop = process.env.DISPLAY || process.env.WAYLAND_DISPLAY
+  const commands = process.platform === "darwin" ? ["open"]
+    : process.env.WSL_DISTRO_NAME ? ["wslview", ...(desktop ? ["xdg-open"] : [])]
+    : desktop ? ["xdg-open"] : []
+  const { ATICO_PG_ADMIN_PASSWORD, ...env } = process.env
+  function attempt(index) {
+    const command = commands[index]
+    if (!command) {
+      if (commands.length) console.log("[installer] مرورگر خودکار باز نشد. لینک بالا را در مرورگر باز کن.")
+      return
+    }
+    const browser = spawn(command, [url], { env, stdio: "ignore" })
+    browser.once("error", () => attempt(index + 1))
+    browser.once("exit", (code) => { if (code !== 0) attempt(index + 1) })
+    browser.unref()
+  }
+  attempt(0)
+}
+
+server.on("error", (error) => {
+  if (error.code === "EADDRINUSE" && !process.env.WIZARD_PORT && PORT < 8807) {
+    PORT += 1
+    server.listen(PORT, HOST)
+    return
+  }
+  console.error(`[installer] راه‌اندازی نصاب روی پورت ${PORT} ناموفق بود. ${error.message}`)
+  process.exitCode = 1
 })
+
+server.on("listening", () => {
+  const url = `http://${HOST}:${PORT}/#${session}`
+  console.log(`[installer] wizard at ${url}`)
+  console.log("[installer] ترمینال را باز نگه دار. اگر مرورگر باز نشد، لینک کامل بالا را باز کن.")
+  if (process.env.SSH_CONNECTION || process.env.SSH_TTY || process.env.SSH_CLIENT) {
+    console.log(`[installer] در رایانهٔ خودت تونل بزن: ssh -N -L ${PORT}:127.0.0.1:${PORT} USER@SERVER`)
+  }
+  if (process.env.ATICO_DOMAIN_ENABLED === "1") {
+    setInterval(() => spawnSync("sudo", ["-n", "-v"], { stdio: "ignore", timeout: 3000 }), 60_000).unref()
+  }
+  openBrowser(url)
+})
+
+server.listen(PORT, HOST)

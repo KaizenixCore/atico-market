@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useId, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 
 const STEPS = [
@@ -21,10 +21,10 @@ const Svg = ({ children, size = 18, className, strokeWidth = 1.8 }) => (
   <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 )
 const IconBag = (p) => <Svg {...p}><path d="M6 8h12l1 12H5L6 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></Svg>
-const IconBolt = (p) => <Svg {...p}><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></Svg>
+const IconLayout = (p) => <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M10 9v11" /></Svg>
+const IconCard = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></Svg>
 const IconDb = (p) => <Svg {...p}><ellipse cx="12" cy="5" rx="7" ry="3" /><path d="M5 5v6c0 1.7 3.1 3 7 3s7-1.3 7-3V5" /><path d="M5 11v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></Svg>
 const IconStore = (p) => <Svg {...p}><path d="M4 9 5.5 4h13L20 9" /><path d="M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0" /><path d="M5 11v9h14v-9" /><path d="M9 20v-5h6v5" /></Svg>
-const IconShield = (p) => <Svg {...p}><path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></Svg>
 const IconGlobe = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c2.8 2.5 4.2 5.5 4.2 9s-1.4 6.5-4.2 9c-2.8-2.5-4.2-5.5-4.2-9S9.2 5.5 12 3Z" /></Svg>
 const IconServer = (p) => <Svg {...p}><rect x="4" y="4" width="16" height="7" rx="2" /><rect x="4" y="13" width="16" height="7" rx="2" /><path d="M8 7.5h.01M8 16.5h.01" /></Svg>
 const IconCheck = (p) => <Svg {...p} strokeWidth={2.4}><path d="m5 12.5 4.5 4.5L19 7.5" /></Svg>
@@ -42,11 +42,12 @@ const IconRefresh = (p) => <Svg {...p}><path d="M20 11a8 8 0 0 0-14.7-4L4 9" /><
 const IconTerminal = (p) => <Svg {...p}><path d="m5 7 5 5-5 5" /><path d="M12 17h7" /></Svg>
 
 function sessionToken() {
+  if (location.hash.length > 1) return location.hash.slice(1)
   try { return sessionStorage.getItem("atico-installer") || "" } catch { return "" }
 }
 
 const ERR_FA = [
-  [/Node\.js >=20 required.*/i, "نسخهٔ Node.js باید ۲۰ یا جدیدتر باشد"],
+  [/Node\.js >=20\.9 required.*/i, "نسخهٔ Node.js باید ۲۰٫۹ یا جدیدتر باشد"],
   [/npm not found/i, "npm روی سیستم نصب نیست"],
   [/psql not found/i, "PostgreSQL (psql) روی سیستم نصب نیست"],
   [/pg_dump not found/i, "ابزار pg_dump روی سیستم نصب نیست"],
@@ -141,14 +142,17 @@ function validateCfg(c) {
 }
 
 function Field({ label, icon, error, eye, full, children }) {
+  const id = useId()
   return (
     <div className={"field" + (full ? " full" : "")}>
-      <label>{label}</label>
+      <label htmlFor={id}>{label}</label>
       <div className={"input-wrap" + (icon ? " has-icon" : "") + (eye ? " has-eye" : "")}>
         {icon}
-        {children}
+        {React.Children.map(children, child => child.type === "input"
+          ? React.cloneElement(child, { id, "aria-invalid": !!error, "aria-describedby": error ? id + "-error" : undefined })
+          : child)}
       </div>
-      {error ? <span className="err">{error}</span> : null}
+      {error ? <span className="err" id={id + "-error"}>{error}</span> : null}
     </div>
   )
 }
@@ -158,7 +162,7 @@ function Stepper({ index }) {
   return (
     <nav className="glass stepper" aria-label="مراحل نصب">
       {items.map((label, i) => (
-        <div key={label} className={"stp" + (i === index ? " active" : "") + (i < index ? " done" : "")}>
+        <div key={label} aria-current={i === index ? "step" : undefined} className={"stp" + (i === index ? " active" : "") + (i < index ? " done" : "")}>
           <span className="num">{i < index ? <IconCheck size={13} /> : fa(i + 1)}</span>
           <span className="stp-label">{label}</span>
         </div>
@@ -167,34 +171,40 @@ function Stepper({ index }) {
   )
 }
 
-function Welcome({ info, onStart }) {
-  const seed = info?.seedAvailable !== false
+const FEATURES = [
+  { icon: IconLayout, title: "صفحه‌ساز بلوکی", description: "چیدمان ویترین، بنرها و صفحات را از پنل ویرایش و منتشر کن." },
+  { icon: IconStore, title: "مدیریت فروش", description: "محصولات، موجودی، سفارش‌ها و روش‌های ارسال را یک‌جا مدیریت کن." },
+  { icon: IconCard, title: "اتصال به سرویس‌ها", description: "زرین‌پال، پیامک، تلگرام و فید قیمت ترب را به فروشگاه وصل کن." },
+]
+
+function Welcome({ info, error, onStart }) {
   return (
-    <section className="glass hero" key="welcome">
-      <span className="eyebrow"><IconBag size={15} /> فروشگاه‌ساز آتیکو مارکت • نصب خودکار</span>
-      <h1 className="title">فروشگاه آتیکو مارکت را<br />روی سرور خودت نصب کن</h1>
-      <p className="lead">
-        این نصاب، فروشگاه‌ساز <b>آتیکو مارکت</b> را در چند دقیقه روی سرور لینوکسی نصب می‌کند:
-        پیش‌نیازها را خودکار نصب می‌کند، دیتابیس و دموی کامل محصولات و تصاویر را می‌سازد، دامنه و HTTPS را تنظیم می‌کند
-        و فروشگاه و پنل مدیریت فارسی را اجرا می‌کند. فقط نام فروشگاه، ایمیل مدیر، رمز و دامنه را وارد کن.
-      </p>
-      <div className="features">
-        <div className="feat"><div className="feat-ic"><IconBolt size={20} /></div><b>نصب خودکار پیش‌نیازها</b><span>سیستم‌عامل لینوکس را تشخیص می‌دهد و Node.js، PostgreSQL و وب‌سرور را خودش نصب می‌کند.</span></div>
-        <div className="feat"><div className="feat-ic"><IconGlobe size={20} /></div><b>روی دامنهٔ خودت</b><span>دامنه یا زیردامنه‌ات را بده؛ وب‌سرور و گواهی HTTPS خودکار تنظیم می‌شود.</span></div>
-        <div className="feat"><div className="feat-ic"><IconStore size={20} /></div><b>دموی کامل فروشگاه</b><span>محصولات، تصاویر، دسته‌بندی‌ها، صفحات و مطالب آماده بازیابی می‌شوند.</span></div>
-        <div className="feat"><div className="feat-ic"><IconShield size={20} /></div><b>پنل مدیریت فارسی</b><span>با ایمیل و رمزی که خودت انتخاب می‌کنی وارد پنل شو؛ همه‌چیز روی سرور خودت است.</span></div>
-      </div>
-      <div className="cta-row">
-        <button type="button" className="btn btn-primary btn-lg" onClick={onStart}>شروع نصب <IconArrowLeft size={18} /></button>
-      </div>
-      <div className="tech-row" aria-hidden="true">
-        <span className="tech"><i /> Node.js</span>
-        <span className="tech"><i /> PostgreSQL</span>
-        <span className="tech"><i /> Next.js</span>
-        <span className="tech"><i /> nginx + HTTPS</span>
-      </div>
-      <p className="hint">حدود ۵ دقیقه • بدون تنظیم دستی • {seed ? "دموی کامل محصولات و تصاویر همراه است" : "فایل دمو پیدا نشد؛ فروشگاه خالی نصب می‌شود"}</p>
-    </section>
+    <>
+      <section className="hero" aria-labelledby="welcome-title">
+        <div className="hero-copy">
+          <div className="eyebrow"><IconBag size={18} /> راه‌اندازی فروشگاه</div>
+          <h1 className="title" id="welcome-title">فروشگاه خودت،<br />روی <em>سرور خودت.</em></h1>
+          <p className="lead">نام فروشگاه و حساب مدیر را وارد کن تا ویترین و پنل مدیریت فارسی آتیکو مارکت روی سرور تو آماده شوند.</p>
+          <button type="button" className="btn btn-primary btn-lg" onClick={onStart} disabled={!info}>
+            {info || error ? "شروع راه‌اندازی" : "در حال اتصال به نصاب…"} <IconArrowLeft size={18} />
+          </button>
+          {error ? <p className="welcome-status err" role="alert">{error}</p> : info ? (
+            <p className="welcome-status"><IconCheck size={16} />{info.seedAvailable ? "کاتالوگ نمونه، همراه با عکس محصولات" : "راه‌اندازی با کاتالوگ خالی"}</p>
+          ) : null}
+        </div>
+        <figure className="hero-photo">
+          <img src="/assets/installer-hero.webp" alt="چیدمان لیوان‌ها و ظروف سرامیکی در یک ویترین" width="960" height="714" fetchPriority="high" />
+        </figure>
+      </section>
+      <section className="features" aria-label="قابلیت‌های فروشگاه">
+        {FEATURES.map(({ icon: Icon, title, description }) => (
+          <div className="feat" key={title}>
+            <div className="feat-ic"><Icon size={23} /></div>
+            <div><h2>{title}</h2><p>{description}</p></div>
+          </div>
+        ))}
+      </section>
+    </>
   )
 }
 
@@ -209,12 +219,17 @@ function Wizard() {
   const [touched, setTouched] = useState({})
   const [attempted, setAttempted] = useState(false)
   const [showPass, setShowPass] = useState(false)
+  const [useDomain, setUseDomain] = useState(false)
   const logRef = useRef(null)
 
   useEffect(() => {
     if (location.hash.length > 1) {
-      sessionStorage.setItem("atico-installer", location.hash.slice(1))
-      history.replaceState(null, "", location.pathname)
+      try {
+        sessionStorage.setItem("atico-installer", location.hash.slice(1))
+        history.replaceState(null, "", location.pathname)
+      } catch {
+        // Keep the fragment available when storage is disabled.
+      }
     }
     let alive = true
     Promise.all([api("info"), api("progress")])
@@ -274,8 +289,10 @@ function Wizard() {
     setConfig((c) => ({ ...c, [key]: value }))
   }
 
-  function goReview() {
+  function goReview(event) {
+    event.preventDefault()
     const errs = validateCfg(config)
+    if (useDomain && !config.domain) errs.domain = "دامنهٔ فروشگاه را وارد کن"
     setAttempted(true)
     if (Object.keys(errs).length) {
       setMsg({ type: "err", text: "لطفاً خطاهای فرم را برطرف کن." })
@@ -315,6 +332,7 @@ function Wizard() {
   }
 
   const errs = config ? validateCfg(config) : {}
+  if (useDomain && !config?.domain) errs.domain = "دامنهٔ فروشگاه را وارد کن"
   const shownErr = (key) => (attempted || touched[key] ? errs[key] : undefined)
   const touch = (key) => setTouched((t) => ({ ...t, [key]: true }))
 
@@ -339,24 +357,20 @@ function Wizard() {
             <div className="brand-sub">نصب‌کنندهٔ فروشگاه</div>
           </div>
         </div>
-        <div className="tops">
-          <span className="pill"><span className="dot" /> روی سرور خودت</span>
-          <span className="pill"><IconGlobe size={13} /> نسخهٔ فارسی</span>
-        </div>
+        <a className="docs-link" href="https://github.com/KaizenixCore/atico-market/blob/main/INSTALL.fa.md" target="_blank" rel="noreferrer">راهنمای نصب <IconExternal size={15} /></a>
       </header>
 
       {screen !== "welcome" ? <Stepper index={stepperIndex} /> : null}
 
-      {screen === "welcome" ? <Welcome info={info} onStart={() => { setScreen("config"); window.scrollTo({ top: 0, behavior: "smooth" }) }} /> : null}
+      {screen === "welcome" ? <Welcome info={info} error={msg?.text} onStart={() => { setScreen("config"); window.scrollTo({ top: 0, behavior: "smooth" }) }} /> : null}
 
       {screen === "config" && config ? (
-        <section className="glass card" key="config">
+        <form className="glass card" key="config" onSubmit={goReview} noValidate>
           <div className="step-head">
             <h2>مشخصات فروشگاه و حساب مدیر</h2>
-            <p>این اطلاعات را یک‌بار وارد کن؛ نصاب بقیهٔ کارها را خودش انجام می‌دهد.</p>
+            <p>مشخصات ویترین و اطلاعات ورود به پنل مدیریت را وارد کن.</p>
           </div>
 
-          <div className="section-title"><IconStore size={17} /> نام فروشگاه</div>
           <div className="form-grid">
             <Field label="نام فروشگاه" icon={<IconStore className="ic" />} error={shownErr("storeName")} full>
               <input type="text" placeholder="مثلاً آتیکو مارکت" value={config.storeName || ""}
@@ -373,7 +387,7 @@ function Wizard() {
             <Field label="رمز مدیر (حداقل ۱۴ نویسه)" icon={<IconLock className="ic" />} eye error={shownErr("adminPass")}>
               <input type={showPass ? "text" : "password"} dir="ltr" autoComplete="new-password" placeholder="یک رمز قوی انتخاب کن"
                 value={config.adminPass || ""} onChange={(e) => setField("adminPass", e.target.value)} onBlur={() => touch("adminPass")} />
-              <button type="button" className="eye-btn" aria-label="نمایش رمز" onClick={() => setShowPass((v) => !v)}>
+              <button type="button" className="eye-btn" aria-label={showPass ? "پنهان کردن رمز" : "نمایش رمز"} onClick={() => setShowPass((v) => !v)}>
                 {showPass ? <IconEyeOff size={17} /> : <IconEye size={17} />}
               </button>
             </Field>
@@ -392,27 +406,28 @@ function Wizard() {
           </div>
 
           <div className="section-title" style={{ marginTop: 22 }}><IconGlobe size={17} /> آدرس فروشگاه</div>
-          <div className="seg" role="tablist" aria-label="آدرس فروشگاه">
-            <button type="button" className={cleanDomain(config.domain) ? "on" : ""} onClick={() => setConfig((c) => ({ ...c, domain: cleanDomain(c.domain) || "arman.atico.com", https: true }))}>دامنهٔ اختصاصی</button>
-            <button type="button" className={!cleanDomain(config.domain) ? "on" : ""} onClick={() => setField("domain", "")}>فقط روی همین سرور (127.0.0.1)</button>
+          <div className="seg" role="group" aria-label="آدرس فروشگاه">
+            <button type="button" aria-pressed={!useDomain} className={!useDomain ? "on" : ""} onClick={() => { setUseDomain(false); setConfig(c => ({ ...c, domain: "", https: false })) }}>نصب محلی</button>
+            {info?.domain?.available ? <button type="button" aria-pressed={useDomain} className={useDomain ? "on" : ""} onClick={() => { setUseDomain(true); setField("https", !!info.domain.https) }}>دامنهٔ اختصاصی</button> : null}
           </div>
-          {cleanDomain(config.domain) ? (
+          {useDomain ? (
             <div className="form-grid" style={{ marginTop: 14 }}>
               <Field label="دامنه یا زیردامنه (مثلاً arman.atico.com)" icon={<IconGlobe className="ic" />} error={shownErr("domain")} full>
                 <input type="text" dir="ltr" placeholder="arman.atico.com" value={config.domain || ""}
                   onChange={(e) => setField("domain", cleanDomain(e.target.value))} onBlur={() => touch("domain")} />
               </Field>
-              <label className="check-line">
-                <input type="checkbox" checked={!!config.https} onChange={(e) => setField("https", e.target.checked)} />
-                <span>فعال‌سازی HTTPS رایگان با Let's Encrypt (پیشنهادی)</span>
-              </label>
+              {info?.domain?.https ? (
+                <label className="check-line">
+                  <input type="checkbox" checked={!!config.https} onChange={(e) => setField("https", e.target.checked)} />
+                  <span>گواهی HTTPS با Let's Encrypt</span>
+                </label>
+              ) : <p className="seg-sub">برای فعال‌کردن HTTPS، Certbot و افزونهٔ nginx باید نصب باشند.</p>}
               <div className="seg-sub">
-                فروشگاه روی <b dir="ltr">{siteUrlOf(config)}</b> بالا می‌آید و پنل مدیریت روی <b dir="ltr">{adminUrlOf(config)}</b> خواهد بود.
-                <br />پیش از نصب مطمئن شو رکورد DNS دامنه به IP همین سرور اشاره می‌کند. برای تنظیم وب‌سرور، نصاب از دسترسی sudo استفاده می‌کند.
+                رکورد DNS دامنه باید به IP همین سرور اشاره کند. برای HTTPS، پورت‌های ۸۰ و ۴۴۳ را در دسترس بگذار.
               </div>
             </div>
           ) : (
-            <div className="seg-sub">فروشگاه فقط از روی همین سرور (یا با تونل SSH) قابل دسترسی خواهد بود. هر وقت خواستی می‌توانی بعداً دامنه را روی وب‌سرور تنظیم کنی.</div>
+            <div className="seg-sub">فروشگاه از همین دستگاه یا از طریق تونل SSH در دسترس خواهد بود.</div>
           )}
 
           <div className="section-title" style={{ marginTop: 22 }}><IconServer size={17} /> حالت اجرا</div>
@@ -427,7 +442,7 @@ function Wizard() {
             <div className="adv-body">
               <div className="seg-sub">معمولاً نیازی به تغییر این بخش نیست. اگر رمز کاربر دیتابیس خالی باشد، نصاب خودش یک رمز تصادفی امن می‌سازد.</div>
               <div className="form-grid">
-                {!cleanDomain(config.domain) ? (
+                <div className="seg-sub full">{useDomain ? "آدرس‌های زیر فقط برای تعیین پورت سرویس‌های داخلی‌اند." : "آدرس‌های سرویس‌ها و پورت‌ها"}</div>
                   <>
                     <Field label="آدرس فروشگاه (siteUrl)" error={shownErr("siteUrl")}>
                       <input type="url" dir="ltr" value={config.siteUrl || ""} onChange={(e) => setField("siteUrl", e.target.value)} onBlur={() => touch("siteUrl")} />
@@ -439,13 +454,13 @@ function Wizard() {
                       <input type="url" dir="ltr" value={config.adminUrl || ""} onChange={(e) => setField("adminUrl", e.target.value)} onBlur={() => touch("adminUrl")} />
                     </Field>
                   </>
-                ) : null}
                 <Field label="نام دیتابیس">
                   <input type="text" dir="ltr" value={config.dbName || ""} onChange={(e) => setField("dbName", e.target.value)} />
                 </Field>
                 <Field label="کاربر دیتابیس">
                   <input type="text" dir="ltr" value={config.dbUser || ""} onChange={(e) => setField("dbUser", e.target.value)} />
                 </Field>
+                {info?.managedDatabase ? <p className="seg-sub full">اتصال PostgreSQL اختصاصی توسط نصاب تنظیم شده است.</p> : <>
                 <Field label="میزبان PostgreSQL">
                   <input type="text" dir="ltr" value={config.dbHost || ""} onChange={(e) => setField("dbHost", e.target.value)} />
                 </Field>
@@ -458,6 +473,7 @@ function Wizard() {
                 <Field label="رمز PostgreSQL (در نصب دستی)">
                   <input type="password" dir="ltr" value={config.dbSuperPass || ""} onChange={(e) => setField("dbSuperPass", e.target.value)} />
                 </Field>
+                </>}
               </div>
             </div>
           </details>
@@ -467,9 +483,9 @@ function Wizard() {
           <div className="row">
             <button type="button" className="btn btn-ghost" onClick={() => { setMsg(null); setScreen("welcome") }}>بازگشت</button>
             <div className="spacer" />
-            <button type="button" className="btn btn-primary" onClick={goReview}>ادامه: بررسی و نصب <IconArrowLeft size={18} /></button>
+            <button type="submit" className="btn btn-primary">ادامه: بررسی و نصب <IconArrowLeft size={18} /></button>
           </div>
-        </section>
+        </form>
       ) : null}
 
       {screen === "review" && config ? (
@@ -605,9 +621,9 @@ function Wizard() {
         </section>
       ) : null}
 
-      {msg && screen !== "config" && screen !== "review" ? <div className={"alert " + msg.type} role="status" style={{ marginTop: 14 }}>{msg.text}</div> : null}
+      {msg && screen !== "welcome" && screen !== "config" && screen !== "review" ? <div className={"alert " + msg.type} role="status" style={{ marginTop: 14 }}>{msg.text}</div> : null}
 
-      <footer className="footer">فروشگاه‌ساز آتیکو مارکت • همهٔ سرویس‌ها فقط روی 127.0.0.1 اجرا می‌شوند و دسترسی عمومی از طریق وب‌سرور یا تونل SSH است.</footer>
+      <footer className="footer">نصاب روی این دستگاه اجرا می‌شود. در سرور راه دور از تونل SSH استفاده کن.</footer>
     </div>
   )
 }

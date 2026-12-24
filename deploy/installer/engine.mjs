@@ -21,7 +21,7 @@ function binPath(name) {
   for (const dir of dirs) {
     if (!dir) continue
     const candidate = path.join(dir, name)
-    try { if (fs.statSync(candidate).isFile()) return candidate } catch {}
+    try { fs.accessSync(candidate, fs.constants.X_OK); if (fs.statSync(candidate).isFile()) return candidate } catch {}
   }
   return name
 }
@@ -72,6 +72,9 @@ export function normalizeConfig(raw = {}) {
   cfg.domain = String(cfg.domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
   cfg.https = cfg.https === true || cfg.https === "true" || cfg.https === "on"
   cfg.storeName = String(cfg.storeName ?? DEFAULTS.storeName).trim()
+  cfg.backendPort = portOf(cfg.backendUrl, 9000)
+  cfg.storefrontPort = portOf(cfg.siteUrl, 8000)
+  cfg.adminPort = portOf(cfg.adminUrl, 3001)
   if (cfg.domain) {
     const scheme = cfg.https ? "https" : "http"
     cfg.siteUrl = `${scheme}://${cfg.domain}`
@@ -79,9 +82,6 @@ export function normalizeConfig(raw = {}) {
     cfg.adminUrl = `${cfg.siteUrl}/atico-secure-2026`
   }
   if (!cfg.dbPass) cfg.dbPass = rndHex(20)
-  cfg.backendPort = portOf(cfg.backendUrl, 9000)
-  cfg.storefrontPort = portOf(cfg.siteUrl, 8000)
-  cfg.adminPort = portOf(cfg.adminUrl.replace(/\/atico-secure-2026\/?$/, ""), 3001)
   cfg.siteOrigin = originOf(cfg.siteUrl)
   cfg.backendOrigin = originOf(cfg.backendUrl)
   cfg.adminOrigin = originOf(cfg.adminUrl)
@@ -144,6 +144,7 @@ function run(cmd, args, opts = {}) {
     let stdout = "", stderr = ""
     child.stdout.on("data", (d) => { const s = d.toString(); stdout += s; for (const l of s.split(/\n/)) if (l.trim()) emitLog(hooks, l) })
     child.stderr.on("data", (d) => { const s = d.toString(); stderr += s; for (const l of s.split(/\n/)) if (l.trim()) emitLog(hooks, l) })
+    child.stdin.on("error", (e) => { if (e.code !== "EPIPE") emitLog(hooks, e.message) })
     if (input != null) { child.stdin.write(input); child.stdin.end() } else { child.stdin.end() }
     child.on("close", (code) => resolve({ code: code ?? -1, stdout, stderr }))
     child.on("error", (e) => { emitLog(hooks, `spawn error: ${e.message}`); resolve({ code: -1, stdout, stderr: e.message }) })
@@ -154,13 +155,29 @@ function psqlArgs(cfg, user, pass, db, extra = []) {
   return ["-X", "-w", "-h", cfg.dbHost, "-p", String(cfg.dbPort), "-U", user, "-d", db, ...extra]
 }
 
+export function domainSupport() {
+  if (process.platform !== "linux" || process.env.ATICO_DOMAIN_ENABLED === "0") {
+    return { available: false, https: false, reason: "تنظیم خودکار دامنه در این اجرا در دسترس نیست. از نصب محلی استفاده کن." }
+  }
+  if (spawnSync(binPath("nginx"), ["-v"], { timeout: 3000 }).status !== 0) {
+    return { available: false, https: false, reason: "برای دامنه باید nginx نصب باشد." }
+  }
+  const root = process.getuid?.() === 0
+  if (!root && spawnSync("sudo", ["-n", "true"], { timeout: 3000 }).status !== 0) {
+    return { available: false, https: false, reason: "دسترسی sudo برای تنظیم دامنه فعال نیست. نصاب را دوباره از ترمینال اجرا کن." }
+  }
+  const certbot = binPath("certbot")
+  const plugins = spawnSync(root ? certbot : "sudo", root ? ["plugins"] : ["-n", certbot, "plugins"], { encoding: "utf8", timeout: 5000 })
+  return { available: true, https: plugins.status === 0 && /^\* nginx\b/m.test(plugins.stdout || "") }
+}
+
 export async function preflight(cfgRaw) {
   const cfg = normalizeConfig(cfgRaw)
   const errors = []
   try { validateConfig(cfg) } catch (e) { errors.push(e.message) }
   // node version
-  const nodeMajor = Number(process.versions.node.split(".")[0])
-  if (nodeMajor < 20) errors.push(`Node.js >=20 required (found ${process.versions.node})`)
+  const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number)
+  if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) errors.push(`Node.js >=20.9 required (found ${process.versions.node})`)
   // npm
   const npm = spawnSync("npm", ["--version"], { encoding: "utf8" })
   if (npm.status !== 0) errors.push("npm not found")
@@ -183,6 +200,7 @@ export async function preflight(cfgRaw) {
   }
   const net = await import("node:net")
   const ports = [cfg.backendPort, cfg.storefrontPort, cfg.adminPort]
+  if (ports.some(port => port < 1024)) errors.push("پورت سرویس‌ها باید ۱۰۲۴ یا بالاتر باشد")
   if (new Set(ports).size !== 3) errors.push("سه سرویس باید پورت متفاوت داشته باشند")
   for (const port of ports) {
     const free = await new Promise(resolve => {
@@ -196,11 +214,9 @@ export async function preflight(cfgRaw) {
   if (!fs.existsSync(path.join(SOURCE_ROOT, "package.json"))) errors.push(`Source root missing: ${SOURCE_ROOT}`)
   if (cfg.seed && !fs.existsSync(SEED_DB)) errors.push(`Seed DB dump missing: ${SEED_DB}`)
   if (cfg.domain) {
-    if (spawnSync(binPath("nginx"), ["-v"], { encoding: "utf8" }).status !== 0) errors.push("nginx not found")
-    if (typeof process.getuid === "function" && process.getuid() !== 0 && spawnSync("sudo", ["-n", "true"]).status !== 0) {
-      errors.push("برای تنظیم دامنه و وب‌سرور به دسترسی sudo نیاز است. نصاب را از install.sh در ترمینال اجرا کن تا دسترسی داده شود.")
-    }
-    if (cfg.https && spawnSync(binPath("certbot"), ["--version"], { encoding: "utf8" }).status !== 0) errors.push("certbot not found")
+    const domain = domainSupport()
+    if (!domain.available) errors.push(domain.reason)
+    else if (cfg.https && !domain.https) errors.push("Certbot و افزونهٔ nginx برای HTTPS لازم‌اند")
   }
   return { ok: errors.length === 0, errors, cfg: publicConfig(cfg) }
 }
@@ -208,9 +224,16 @@ export async function preflight(cfgRaw) {
 export async function testDb(cfgRaw) {
   const cfg = normalizeConfig(cfgRaw)
   try { validateConfig(cfg) } catch (e) { return { ok:false, error:e.message } }
-  const r = await run("psql", psqlArgs(cfg, cfg.dbSuperUser, cfg.dbSuperPass, "postgres", ["-tAc", "SELECT 1;"]), { env: { PGPASSWORD: cfg.dbSuperPass } })
-  if (r.code !== 0) return { ok: false, error: "اتصال دیتابیس برقرار نشد؛ میزبان، کاربر و رمز را بررسی کنید", cfg: publicConfig(cfg) }
-  return { ok: (r.stdout || "").trim().includes("1"), cfg: publicConfig(cfg) }
+  const query = `SELECT EXISTS (SELECT FROM pg_database WHERE datname='${escSql(cfg.dbName)}'), EXISTS (SELECT FROM pg_roles WHERE rolname='${escSql(cfg.dbUser)}');`
+  const r = await run("psql", psqlArgs(cfg, cfg.dbSuperUser, cfg.dbSuperPass, "postgres", ["-tAc", query]), {
+    env: { PGPASSWORD: cfg.dbSuperPass, PGCONNECT_TIMEOUT: "5" },
+  })
+  if (r.code !== 0) return { ok: false, error: redactSecrets(r.stderr.trim() || "اتصال به PostgreSQL ناموفق بود", cfg) }
+  const [databaseExists, roleExists] = r.stdout.trim().split("|")
+  if (databaseExists === "t" || roleExists === "t") {
+    return { ok: false, error: "این دیتابیس یا کاربر از قبل وجود دارد. در تنظیمات پیشرفته، نام تازه‌ای انتخاب کن." }
+  }
+  return { ok: true }
 }
 
 export async function install(cfgRaw, hooks = {}) {
@@ -240,9 +263,9 @@ export async function install(cfgRaw, hooks = {}) {
   try {
     // 1. preflight
     await step("preflight", async () => {
-      const p = await preflight(cfg)
+      const p = await preflight(cfgRaw)
       if (!p.ok) throw new Error(p.errors.join("; "))
-      return { ok: true }
+      return testDb(cfgRaw)
     })
 
     // 2. copy source if needed
@@ -472,14 +495,12 @@ export async function install(cfgRaw, hooks = {}) {
         'proxy_set_header Connection "upgrade";',
       ].join("\n        ")
       const conf = `# Managed by Atico Market installer\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ${cfg.domain};\n    client_max_body_size 100m;\n\n    location = /atico-secure-2026 { return 301 /atico-secure-2026/; }\n    location /atico-secure-2026/ {\n        proxy_pass http://127.0.0.1:${cfg.adminPort};\n        ${proxyHeaders}\n    }\n    location ~ ^/(store|admin|auth|payment|torob_api|static|uploads)/ {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location = /health {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location / {\n        proxy_pass http://127.0.0.1:${cfg.storefrontPort};\n        ${proxyHeaders}\n    }\n}\n`
-      const tmp = path.join(os.tmpdir(), confName)
-      fs.writeFileSync(tmp, conf, { mode: 0o600 })
-      const cp = await priv("install", ["-m", "644", tmp, confPath])
-      try { fs.unlinkSync(tmp) } catch {}
+      // Create a new config exclusively, keeping any existing virtual host intact.
+      const cp = await priv("/bin/sh", ["-c", 'umask 022; set -C; cat > "$1"', "atico-nginx", confPath], { input: conf })
       if (cp.code !== 0) throw new Error("نوشتن تنظیمات وب‌سرور ناموفق بود: " + (cp.stderr || cp.stdout).slice(-300))
       const nginxBin = binPath("nginx")
       const ntest = await priv(nginxBin, ["-t"])
-      if (ntest.code !== 0) { await priv("rm", ["-f", confPath]); throw new Error("تنظیمات وب‌سرور نامعتبر بود: " + (ntest.stderr || ntest.stdout).slice(-300)) }
+      if (ntest.code !== 0 || (ntest.stderr || "").includes("conflicting server name")) { await priv("rm", ["-f", confPath]); throw new Error("تنظیمات وب‌سرور نامعتبر بود: " + (ntest.stderr || ntest.stdout).slice(-300)) }
       let rel = await priv("systemctl", ["reload", "nginx"])
       if (rel.code !== 0) rel = await priv(nginxBin, ["-s", "reload"])
       if (rel.code !== 0) rel = await priv("systemctl", ["start", "nginx"])
