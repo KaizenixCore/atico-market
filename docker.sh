@@ -43,7 +43,10 @@ case "$action" in
     (( $# == 0 )) || die "روش اجرا: bash docker.sh install [--public]"
     "${compose[@]}" up -d --build shop
     if [[ -n "${SSH_CONNECTION:-}" && "${ATICO_SSH_LAUNCHER:-}" != 1 ]]; then
-      printf '%s\n' '[atico] برای باز شدن خودکار مرورگر، فرمان bootstrap را روی کامپیوتر خودت با --ssh USER@SERVER اجرا کن.'
+      read -r _ _ ssh_address ssh_port <<< "$SSH_CONNECTION"
+      ssh_target="${ATICO_TUNNEL_TARGET:-${USER:-root}@$ssh_address}"
+      printf '%s\n' '[atico] برای باز کردن نصاب، این فرمان را در یک ترمینال جدا روی کامپیوتر خودت اجرا کن.'
+      printf 'ssh -N -o ExitOnForwardFailure=yes -p %q -L 127.0.0.1:8787:127.0.0.1:8787 -L 127.0.0.1:8000:127.0.0.1:8000 -L 127.0.0.1:9000:127.0.0.1:9000 -L 127.0.0.1:3001:127.0.0.1:3001 %q\n' "$ssh_port" "$ssh_target"
     fi
     "${compose[@]}" logs --follow --no-log-prefix shop | show_wizard
     ;;

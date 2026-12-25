@@ -29,8 +29,15 @@ bootstrap_ssh() {
   shift
   [[ $# == 0 || ( $# == 1 && "$1" == --public ) ]] ||
     die "روش اجرا: --ssh USER@SERVER [--public]"
-  [[ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]] ||
-    die "از نشست SSH خارج شو و این فرمان را در ترمینال کامپیوتر خودت اجرا کن."
+  if [[ -n "${SSH_CONNECTION:-}${SSH_TTY:-}" ]]; then
+    local server_address
+    read -r _ _ server_address _ <<< "${SSH_CONNECTION:-}"
+    [[ "${server##*@}" == "$server_address" ]] ||
+      die "برای نصب روی همین سرور از --docker استفاده کن. برای SSH به سرور دیگر، --ssh را روی کامپیوتر خودت اجرا کن."
+    export ATICO_TUNNEL_TARGET="$server"
+    bootstrap_user --docker "$@"
+    return
+  fi
   command -v ssh >/dev/null || die "برای اتصال به سرور، OpenSSH Client لازم است."
 
   local remote='installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && ATICO_SSH_LAUNCHER=1 bash -c "$installer" -- --docker'
@@ -57,12 +64,6 @@ bootstrap_ssh() {
       fi
     done
 }
-
-if [[ "${1:-}" == --ssh ]]; then
-  shift
-  bootstrap_ssh "$@"
-  exit
-fi
 
 bootstrap_user() {
   docker=0
@@ -128,6 +129,12 @@ bootstrap_user() {
     || die "فایل‌های راه‌اندازی نصاب در $target ناقص هستند. خروجی Git را بررسی کن."
   exec bash "$target/install.sh" "$@"
 }
+
+if [[ "${1:-}" == --ssh ]]; then
+  shift
+  bootstrap_ssh "$@"
+  exit
+fi
 
 if (( EUID != 0 )) || [[ "${1:-}" == --docker ]]; then bootstrap_user "$@"; fi
 
