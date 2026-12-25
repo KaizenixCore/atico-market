@@ -30,6 +30,23 @@ if [[ "${1:-}" == --public ]]; then
 fi
 
 show_wizard() {
+  if [[ -n "${SSH_CONNECTION:-}" && "$action" == install && "${ATICO_SSH_LAUNCHER:-}" != 1 ]]; then
+    local ssh_address ssh_port ssh_target
+    read -r _ _ ssh_address ssh_port <<< "$SSH_CONNECTION"
+    ssh_target="${ATICO_TUNNEL_TARGET:-$(id -un)@$ssh_address}"
+    while IFS= read -r line; do
+      case "$line" in
+        "[installer] wizard at "*)
+          printf '%s\n' '[atico] نصاب روی سرور آماده است. این نشست را باز بگذار.' \
+            '[atico] برای اتصال و باز شدن مرورگر، این فرمان را در ترمینال کامپیوتر خودت اجرا کن:'
+          printf 'installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --connect %q %q\n' "$ssh_target" "$ssh_port"
+          ;;
+        "[installer] ترمینال را باز نگه دار."*) ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done
+    return
+  fi
   if [[ "${ATICO_NO_BROWSER:-}" == 1 || -n "${SSH_CONNECTION:-}" ]]; then
     cat
     return
@@ -57,12 +74,6 @@ case "$action" in
   install)
     (( $# == 0 )) || die "روش اجرا: bash docker.sh install [--public]"
     "${compose[@]}" up -d --build shop
-    if [[ -n "${SSH_CONNECTION:-}" && "${ATICO_SSH_LAUNCHER:-}" != 1 ]]; then
-      read -r _ _ ssh_address ssh_port <<< "$SSH_CONNECTION"
-      ssh_target="${ATICO_TUNNEL_TARGET:-${USER:-root}@$ssh_address}"
-      printf '%s\n' '[atico] برای باز کردن نصاب، این فرمان را در یک ترمینال جدا روی کامپیوتر خودت اجرا کن.'
-      printf 'ssh -N -o ExitOnForwardFailure=yes -p %q -L 127.0.0.1:8787:127.0.0.1:8787 -L 127.0.0.1:8000:127.0.0.1:8000 -L 127.0.0.1:9000:127.0.0.1:9000 -L 127.0.0.1:3001:127.0.0.1:3001 %q\n' "$ssh_port" "$ssh_target"
-    fi
     if (( host_nginx )); then
       nginx_host_watch &
       watcher_pid=$!

@@ -22,8 +22,71 @@ open_local_browser() {
   printf '%s\n' '[atico] لینک کامل بالا را در مرورگر همین کامپیوتر باز کن.'
 }
 
+wizard_port() {
+  local port=8787
+  while (: <"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
+    (( ++port <= 8887 )) || die "پورت محلی آزاد برای تونل پیدا نشد."
+  done
+  printf '%s\n' "$port"
+}
+
+show_forwarded_wizard() {
+  local port="$1" line url token attempt opened=""
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ ^\[installer\]\ wizard\ at\ http://127\.0\.0\.1:8787/\#([a-f0-9]{64})$ ]]; then
+      token="${BASH_REMATCH[1]}"
+      [[ "$token" != "$opened" ]] || continue
+      url="http://127.0.0.1:$port"
+      for (( attempt=0; attempt<5; attempt++ )); do
+        if curl --noproxy '*' -fsS --max-time 3 -o /dev/null -H "X-Atico-Session: $token" "$url/api/info"; then
+          printf '[atico] %s/#%s\n' "$url" "$token"
+          printf '%s\n' '[atico] تا پایان کار با نصاب، این ترمینال را باز نگه دار.'
+          opened="$token"
+          open_local_browser "$url/#$token"
+          break
+        fi
+        sleep 1
+      done
+      if (( attempt == 5 )); then printf '%s\n' '[atico] تونل برقرار شد ولی نصاب به درخواست ورود پاسخ معتبر نداد. گزارش کانتینر را در سرور بررسی کن.' >&2; fi
+    else
+      printf '%s\n' "$line"
+    fi
+  done
+}
+
+# The token comes from the current container over the same authenticated SSH
+# connection as the tunnel. Older tokens in Docker's log may have expired.
+connect_wizard() {
+  local server="${1:-}" ssh_port="${2:-22}" port
+  [[ $# -ge 1 && $# -le 2 && "$server" =~ ^([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.:-]*$ &&
+     "$ssh_port" =~ ^[0-9]{1,5}$ ]] && (( 10#$ssh_port >= 1 && 10#$ssh_port <= 65535 )) ||
+    die "روش اجرا: --connect USER@SERVER [SSH_PORT]"
+  [[ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]] || die "این فرمان اتصال را در ترمینال کامپیوتری اجرا کن که مرورگر روی آن است."
+  port=$(wizard_port)
+
+  local remote
+  remote=$(cat <<'REMOTE'
+    set -e
+    id=$(docker ps -q --filter label=com.docker.compose.project=atico-market --filter label=com.docker.compose.service=shop --filter label=com.docker.compose.oneoff=False)
+    if [ -z "$id" ]; then echo "[atico] کانتینر فعال فروشگاه پیدا نشد." >&2; exit 1; fi
+    url=$(docker logs "$id" 2>&1 | awk '/^\[installer\] wizard at / {url=$4} END {print url}')
+    if [ -z "$url" ]; then echo "[atico] نصاب هنوز لینک ورود صادر نکرده است." >&2; exit 1; fi
+    if ! curl --noproxy '*' -fsS --max-time 5 -o /dev/null -H "X-Atico-Session: ${url##*#}" http://127.0.0.1:8787/api/info; then
+      echo "[atico] نصاب روی خود سرور پاسخ نمی‌دهد یا نشست آن پایان یافته است." >&2
+      exit 1
+    fi
+    printf "[installer] wizard at %s\n" "$url"
+    exec cat >/dev/null
+REMOTE
+  )
+  ssh -tt -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+    -p "$ssh_port" -L "127.0.0.1:$port:127.0.0.1:8787" -- "$server" "$remote" |
+    show_forwarded_wizard "$port"
+}
+
 bootstrap_ssh() {
-  local server="${1:-}" line token url opened="" attempt
+  local server="${1:-}" port preview_port
   [[ "$server" =~ ^([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.:-]*$ ]] ||
     die "نشانی SSH را وارد کن. نمونه: --ssh root@server"
   shift
@@ -42,27 +105,17 @@ bootstrap_ssh() {
 
   local remote='installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && ATICO_SSH_LAUNCHER=1 bash -c "$installer" -- --docker'
   if [[ "${1:-}" == --public ]]; then remote+=' --public'; fi
+  port=$(wizard_port)
+  local forwards=(-L "127.0.0.1:$port:127.0.0.1:8787")
+  for preview_port in 8000 9000 3001; do
+    if (: <"/dev/tcp/127.0.0.1/$preview_port") 2>/dev/null; then
+      printf '[atico] پورت محلی %s اشغال است؛ پیش‌نمایش این سرویس از تونل در دسترس نیست.\n' "$preview_port" >&2
+    else
+      forwards+=(-L "127.0.0.1:$preview_port:127.0.0.1:$preview_port")
+    fi
+  done
   ssh -t -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-    -L 127.0.0.1:8787:127.0.0.1:8787 -L 127.0.0.1:8000:127.0.0.1:8000 \
-    -L 127.0.0.1:9000:127.0.0.1:9000 -L 127.0.0.1:3001:127.0.0.1:3001 \
-    -- "$server" "$remote" | while IFS= read -r line; do
-      line="${line%$'\r'}"
-      printf '%s\n' "$line"
-      if [[ "$line" =~ ^\[installer\]\ wizard\ at\ http://127\.0\.0\.1:8787/\#([a-f0-9]{64})$ ]]; then
-        token="${BASH_REMATCH[1]}"
-        [[ "$token" != "$opened" ]] || continue
-        for (( attempt=0; attempt<5; attempt++ )); do
-          if curl -fsS --noproxy '*' --max-time 2 -o /dev/null \
-            -H "X-Atico-Session: $token" http://127.0.0.1:8787/api/info 2>/dev/null; then
-            opened="$token"
-            url="http://127.0.0.1:8787/#$token"
-            open_local_browser "$url"
-            break
-          fi
-          sleep 1
-        done
-      fi
-    done
+    "${forwards[@]}" -- "$server" "$remote" | show_forwarded_wizard "$port"
 }
 
 bootstrap_user() {
@@ -129,6 +182,12 @@ bootstrap_user() {
     || die "فایل‌های راه‌اندازی نصاب در $target ناقص هستند. خروجی Git را بررسی کن."
   exec bash "$target/install.sh" "$@"
 }
+
+if [[ "${1:-}" == --connect ]]; then
+  shift
+  connect_wizard "$@"
+  exit
+fi
 
 if [[ "${1:-}" == --ssh ]]; then
   shift
