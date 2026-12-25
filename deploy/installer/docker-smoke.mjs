@@ -149,11 +149,15 @@ function verifyVolumesRemoved() {
   assert.equal(docker("volume", "ls", "-q", "--filter", "label=com.docker.compose.project=atico-market").trim(), "")
 }
 
+function verifyExistingHostSite() {
+  // A reload can close an old keep-alive socket. Probe from a new connection.
+  const body = execFileSync("curl", ["-fsS", "--max-time", "5", "--retry", "3", "--retry-all-errors",
+    `http://127.0.0.1:${process.env.ATICO_HTTP_PORT}/`], { encoding: "utf8" })
+  assert.equal(body, "existing vhost")
+}
+
 if (publicMode) {
-  if (hostNginx) {
-    const existing = await fetch("http://127.0.0.1:" + process.env.ATICO_HTTP_PORT)
-    assert.equal(await existing.text(), "existing vhost")
-  }
+  if (hostNginx) verifyExistingHostSite()
   const remove = ["docker.sh", "remove", "--public", "--cli", "--confirm"]
   const command = hostNginx ? "sudo" : "bash"
   const args = hostNginx ? ["--preserve-env=ATICO_HTTP_PORT,ATICO_HTTPS_PORT,ATICO_PROXY_PORT", "bash", ...remove] : remove
@@ -164,8 +168,7 @@ if (publicMode) {
   assert.notEqual(docker("volume", "ls", "-q", "--filter", "label=com.docker.compose.project=atico-market").trim(), "")
   execFileSync(command, [...args, "حذف atico_market"], { stdio: "inherit" })
   if (hostNginx) {
-    const existing = await fetch("http://127.0.0.1:" + process.env.ATICO_HTTP_PORT)
-    assert.equal(await existing.text(), "existing vhost")
+    verifyExistingHostSite()
     const nginx = execFileSync("sudo", ["nginx", "-T"], {encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]})
     assert.doesNotMatch(nginx, /server_name (shop|panel)\.atico\.test;/)
   }
