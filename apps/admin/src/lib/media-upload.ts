@@ -19,25 +19,52 @@ import { adminApiFetch } from './medusa-client';
 // عبور می‌کند تا «localhost/127.0.0.1/نسبی» → https://MEDIA_PUBLIC_BASE شود.
 // (بک‌اند مسیر content را در normalizeContentMedia نرمال می‌کند؛ این تابع همتای فرانت
 //  است برای پیش‌نمایشِ بلافاصله بعد از آپلود و لیست «اخیراً آپلودشده».)
+/**
+ * مبنای عمومی رسانه: VITE_MEDUSA_PUBLIC_BASE (از نصاب) یا VITE_MEDUSA_BACKEND_URL
+ * (همان origin سایت در نصب تک‌دامنه). اگر هیچ‌کدام نبود، مسیر نسبی /static/...
+ * برگردانده می‌شود تا تصویر از همان دامنه‌ای که پنل روی آن باز است لود شود.
+ * هرگز هاست ثابت api.aticomarket.com استفاده نمی‌شود (گواهی TLS ندارد).
+ */
+export function getMediaPublicBaseUrl(): string {
+  const v =
+    (import.meta.env.VITE_MEDUSA_PUBLIC_BASE as string | undefined) ||
+    (import.meta.env.VITE_MEDUSA_BACKEND_URL as string | undefined) ||
+    '';
+  return String(v).replace(/\/+$/, '');
+}
+
 export function normalizeImageUrlToPublic(raw: string): string {
   if (!raw) return raw;
-  const publicBase = (
-    (import.meta.env.VITE_MEDUSA_PUBLIC_BASE as string | undefined) ||
-    'https://api.aticomarket.com'
-  ).replace(/\/+$/, '');
+  const publicBase = getMediaPublicBaseUrl();
   const u = raw.trim();
   try {
     const parsed = new URL(u);
     const host = parsed.hostname;
     if (host === 'localhost' || host === '127.0.0.1' || host === '::1') {
-      return `${publicBase}${parsed.pathname}${parsed.search}`;
+      return publicBase ? `${publicBase}${parsed.pathname}${parsed.search}` : `${parsed.pathname}${parsed.search}`;
+    }
+    // لینک‌های قدیمی روی api.aticomarket.com را به origin فعلی برگردان
+    if (host === 'api.aticomarket.com' && parsed.pathname.startsWith('/static/')) {
+      return publicBase ? `${publicBase}${parsed.pathname}${parsed.search}` : `${parsed.pathname}${parsed.search}`;
     }
     return u;
   } catch {
-    // مسیر نسبی یا نامعتبر → از publicBase بساز
-    if (u.startsWith('/')) return `${publicBase}${u}`;
+    // مسیر نسبی یا نامعتبر → از publicBase بساز (یا نسبی نگه دار)
+    if (u.startsWith('/')) return publicBase ? `${publicBase}${u}` : u;
     return u;
   }
+}
+
+/** فقط برای نمایش در پیش‌نمایش‌ها: لینک قدیمی api را نسبی می‌کند. مقدار ذخیره‌شده عوض نمی‌شود. */
+export function displayMediaUrl(raw: string): string {
+  if (!raw) return raw;
+  try {
+    const u = new URL(raw.trim());
+    if (u.hostname === 'api.aticomarket.com' && u.pathname.startsWith('/static/')) {
+      return `${u.pathname}${u.search}`;
+    }
+  } catch { /* relative or invalid → keep */ }
+  return raw;
 }
 
 // ─── Allowlist / محدودیت‌ها ────────────────────────────────────────────────

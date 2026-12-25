@@ -49,12 +49,38 @@ export const getPublicBackendUrl = (): string => {
  *  - data:/blob: و هم‌origin صفحه → همان برمی‌گردند.
  *  - null/empty → "".
  */
+/**
+ * Uploaded media (/static/...) MUST load from the same origin as the site.
+ *
+ * Before: stored URLs such as https://api.aticomarket.com/static/x.png were
+ * returned untouched. That host has no DNS/TLS certificate on single-domain
+ * installs, so every product image failed to load (broken image).
+ *
+ * Now: any /static/ URL that points at the site origin or at the legacy
+ * api.aticomarket.com host becomes a relative /static/... path. Nginx (prod)
+ * and the Next rewrite (dev) both forward /static to the backend, so the image
+ * always loads from the domain the visitor is already on.
+ */
 export const resolveMediaUrl = (raw: string | null | undefined): string => {
   if (!raw || typeof raw !== "string") return ""
   const v = raw.trim()
   if (!v) return ""
   if (/^(data:|blob:)/i.test(v)) return v
-  if (/^https?:\/\//i.test(v)) return v
+  if (/^https?:\/\//i.test(v)) {
+    try {
+      const u = new URL(v)
+      if (!u.pathname.startsWith("/static/")) return v
+      if (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "::1") return v
+      const siteHost = new URL(getPublicStorefrontUrl()).host
+      const backendHost = new URL(getPublicBackendUrl()).host
+      if (u.host === siteHost || u.host === backendHost || u.hostname === "api.aticomarket.com") {
+        return `${u.pathname}${u.search}`
+      }
+      return v
+    } catch {
+      return v
+    }
+  }
 
   // Public assets such as /trust-badges/ are served by Next itself.
   if (!v.startsWith("/static/")) return v

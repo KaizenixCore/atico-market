@@ -5,7 +5,7 @@ import {
   ChevronLeft, ChevronRight, Upload, ImageOff, Film,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { uploadFileToMedusa, validateMediaFile } from '@/lib/media-upload';
+import { uploadFileToMedusa, validateMediaFile, displayMediaUrl } from '@/lib/media-upload';
 import { getMediaList, deleteMediaFile, type MediaFileEntry } from '@/lib/medusa-client';
 
 export interface MediaLibraryModalProps {
@@ -301,7 +301,7 @@ function LibCard({ file, multiple, selected, onToggle, onPreview, onDelete }: {
     >
       <div className="relative aspect-square bg-slate-100 dark:bg-slate-800">
         {file.type === 'image' && !broken ? (
-          <img src={file.url} alt={file.name} className="w-full h-full object-cover" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+          <img src={displayMediaUrl(file.url)} alt={file.name} className="w-full h-full object-cover" loading="lazy" decoding="async" onError={() => setBroken(true)} />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-slate-400 p-1" title={`URL: ${file.url}`}>
             <ImageOff size={16} /><span className="text-[9px] leading-tight text-center line-clamp-2 break-all">{file.name}</span>
@@ -340,7 +340,7 @@ function MediaLightbox({ file, onClose, onChange }: { file: MediaFileEntry; onCl
       <button type="button" onClick={(e) => { e.stopPropagation(); onChange(1); }} aria-label="بعدی" className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"><ChevronLeft size={18} /></button>
       <div className="relative max-w-[85vw] max-h-[80vh] flex flex-col items-center gap-3 p-2" onClick={(e) => e.stopPropagation()}>
         {file.type === 'image'
-          ? <img src={file.url} alt={file.name} className="max-w-full max-h-[65vh] object-contain rounded-lg" />
+          ? <img src={displayMediaUrl(file.url)} alt={file.name} className="max-w-full max-h-[65vh] object-contain rounded-lg" />
           : <div className="flex items-center gap-2 text-white/60"><Film size={20} /> {file.name}</div>}
         <div className="text-center text-white/90 text-xs space-y-1">
           <p className="font-semibold truncate max-w-[80vw]">{file.name}</p>

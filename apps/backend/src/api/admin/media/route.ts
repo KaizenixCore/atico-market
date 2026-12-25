@@ -1,7 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import fs from "fs"
 import path from "path"
-import { normalizeImageUrl } from "../../../modules/modules/media-utils"
+import { normalizeImageUrl, getMediaPublicBase } from "../../../modules/modules/media-utils"
 
 /**
  * GET /admin/media — لیست فایل‌های رسانه (Media Library).
@@ -19,7 +19,7 @@ const VIDEO_EXT = [".mp4", ".webm"]
 
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   try {
-    const base = (process.env.MEDIA_PUBLIC_BASE || "https://api.aticomarket.com").replace(/\/+$/, "")
+    const base = (process.env.MEDIA_PUBLIC_BASE || getMediaPublicBase()).replace(/\/+$/, "")
 
     if (!fs.existsSync(MEDIA_DIR)) {
       return res.json({ files: [], total: 0 })

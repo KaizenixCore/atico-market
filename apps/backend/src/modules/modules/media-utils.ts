@@ -42,12 +42,18 @@ export function normalizeImageUrl(raw: string, publicBase: string): string {
   if (!u) return "";
   const base = (publicBase || "").replace(/\/+$/, "");
 
-  // ۱) absolute: localhost/127.0.0.1 → host عوض می‌شود؛ https عمومی → untouched
+  // ۱) absolute: localhost/127.0.0.1 و هاست قدیمی api.aticomarket.com → host عوض می‌شود؛
+  //     https عمومی دیگر → untouched
   if (/^https?:\/\//i.test(u)) {
     try {
       const parsed = new URL(u);
       const host = parsed.hostname;
       if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+        return `${base}${parsed.pathname}${parsed.search}`;
+      }
+      // Legacy uploads saved as https://api.aticomarket.com/static/... fail TLS on
+      // single-domain installs. Move them to the configured media origin.
+      if (base && host === "api.aticomarket.com" && parsed.pathname.startsWith("/static/")) {
         return `${base}${parsed.pathname}${parsed.search}`;
       }
       return u;

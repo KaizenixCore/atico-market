@@ -2,7 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Upload, Library, Star, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MediaLibraryModal } from './MediaLibraryModal';
-import { uploadFileToMedusa, validateMediaFile } from '@/lib/media-upload';
+import { uploadFileToMedusa, validateMediaFile, displayMediaUrl } from '@/lib/media-upload';
 import { getMediaSpec, mediaSpecHint } from '@atico/content-core';
 
 export interface MediaGalleryFieldProps {
@@ -164,7 +164,7 @@ export function MediaGalleryField({
                   }}
                   onDragEnd={() => setDragIdx(null)}
                   className={cn('group relative aspect-square rounded-lg overflow-hidden border-2 bg-slate-50', isThumb ? 'border-amber-400 ring-2 ring-amber-200' : 'border-slate-200', dragIdx === idx && 'opacity-50')}>
-                  <img src={url} alt="" loading="lazy" draggable={false} className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).style.opacity = '0.25'; }} />
+                  <img src={displayMediaUrl(url)} alt="" loading="lazy" draggable={false} className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).style.opacity = '0.25'; }} />
                   {isThumb && <span className="absolute top-1 right-1 inline-flex items-center gap-0.5 text-[9px] bg-amber-500 text-white px-1 py-0.5 rounded-full font-bold"><Star size={8} className="fill-white" />شاخص</span>}
                   {isFirst && !isThumb && <span className="absolute top-1 left-1 text-[8px] bg-black/60 text-white px-1 py-0.5 rounded-full">تصویر اول</span>}
                   <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1">

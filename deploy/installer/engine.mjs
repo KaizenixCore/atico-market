@@ -358,7 +358,10 @@ export async function install(cfgRaw, hooks = {}) {
 
       if (cfg.seed) {
         // import dump as app user
-        const imp = await run("psql", psqlArgs(cfg, cfg.dbUser, cfg.dbPass, cfg.dbName, ["--single-transaction", "-v", "ON_ERROR_STOP=1"]), { env: { PGPASSWORD: cfg.dbPass }, input: gunzipSync(fs.readFileSync(SEED_DB)).toString("utf8").replaceAll("http://127.0.0.1:9000/static/", cfg.backendOrigin + "/static/") })
+        const seedSql = gunzipSync(fs.readFileSync(SEED_DB)).toString("utf8")
+          .replaceAll("http://127.0.0.1:9000/static/", cfg.backendOrigin + "/static/")
+          .replaceAll("https://api.aticomarket.com/static/", cfg.backendOrigin + "/static/")
+        const imp = await run("psql", psqlArgs(cfg, cfg.dbUser, cfg.dbPass, cfg.dbName, ["--single-transaction", "-v", "ON_ERROR_STOP=1"]), { env: { PGPASSWORD: cfg.dbPass }, input: seedSql })
         if (imp.code !== 0) throw new Error("seed import failed: " + (imp.stderr || imp.stdout).slice(-500))
       } else {
         // run migrations
@@ -433,6 +436,8 @@ export async function install(cfgRaw, hooks = {}) {
       adminTemplate = adminTemplate.replace(/^VITE_MEDUSA_BACKEND_URL=.*$/m, `VITE_MEDUSA_BACKEND_URL=${cfg.backendUrl}`)
       if (publishableKey) adminTemplate = adminTemplate.replace(/^VITE_MEDUSA_PUBLISHABLE_KEY=.*$/m, `VITE_MEDUSA_PUBLISHABLE_KEY=${publishableKey}`)
       adminTemplate = adminTemplate.replace(/^VITE_STOREFRONT_URL=.*$/m, `VITE_STOREFRONT_URL=${cfg.siteUrl}`)
+      if (/^VITE_MEDUSA_PUBLIC_BASE=/m.test(adminTemplate)) adminTemplate = adminTemplate.replace(/^VITE_MEDUSA_PUBLIC_BASE=.*$/m, `VITE_MEDUSA_PUBLIC_BASE=${cfg.backendUrl}`)
+      else adminTemplate += `\nVITE_MEDUSA_PUBLIC_BASE=${cfg.backendUrl}`
       fs.writeFileSync(adminEnvPath, adminTemplate, { mode: 0o600 })
       fs.chmodSync(adminEnvPath, 0o600)
 

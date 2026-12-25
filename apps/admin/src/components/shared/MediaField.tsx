@@ -2,7 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { ChevronDown, Link2, ZoomIn, ImageOff, Upload, Library, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MediaLibraryModal } from './MediaLibraryModal';
-import { uploadFileToMedusa, validateMediaFile } from '@/lib/media-upload';
+import { uploadFileToMedusa, validateMediaFile, displayMediaUrl } from '@/lib/media-upload';
 import { getMediaSpec, computeRatioMismatch, mediaSpecHint } from '@atico/content-core';
 
 export interface MediaFieldProps {
@@ -151,7 +151,7 @@ export function MediaField({
       <div className="flex items-start gap-3">
         <button type="button" disabled={disabled} aria-label="پیش‌نمایش تصویر" className="relative w-[140px] h-[140px] flex-shrink-0 group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40" style={{ backgroundImage: 'repeating-conic-gradient(#e7e7e7 0% 25%, #f7f7f7 0% 50%)', backgroundSize: '16px 16px' }}>
           {!broken ? (
-            <img src={value} alt={altValue || 'پیش‌نمایش'} loading="lazy" onLoad={onImgLoad} onError={() => setBroken(true)} className={cn('w-full h-full', previewFit === 'cover' ? 'object-cover object-center' : 'object-contain')} />
+            <img src={displayMediaUrl(value)} alt={altValue || 'پیش‌نمایش'} loading="lazy" onLoad={onImgLoad} onError={() => setBroken(true)} className={cn('w-full h-full', previewFit === 'cover' ? 'object-cover object-center' : 'object-contain')} />
           ) : (
             <span className="w-full h-full flex flex-col items-center justify-center gap-1 text-slate-400" title={`URL: ${value}`}><ImageOff size={22} /><span className="text-[9px] px-1 text-center">{fileName || 'تصویر یافت نشد'}</span></span>
           )}

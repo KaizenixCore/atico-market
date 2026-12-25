@@ -26,6 +26,7 @@ import { buildSimpleProductPayload } from '@/lib/products/build-product-payload'
 import { jalaliToStartIso, jalaliToEndIso } from '@/lib/jalali';
 import { computeSalePercent } from '@/lib/sale';
 import { rekeyPricing, pushPricingNotice, bumpPricingStateVersion, getProductPricing, putProductPricing, applyPricing } from '@/lib/product-pricing';
+import { normalizeImageUrlToPublic } from '@/lib/media-upload';
 import { toPutRows, dateFieldToIso } from '@/components/products/ProductCostPricingTab';
 import { takeQuickPricingDraft } from '@/components/products/bulk/quick-pricing-draft';
 import { linkAttributeToProduct, unlinkAttributeFromProduct } from '@/lib/attributes-api';
@@ -806,9 +807,9 @@ export function NewProductPage(props: NewProductPageEmbedProps = {}) {
       subtitle: product.subtitle || '',
       description: product.description || '',
       handle: product.handle || '',
-      thumbnail: product.thumbnail || '',
+      thumbnail: product.thumbnail ? normalizeImageUrlToPublic(product.thumbnail) : '',
       status: product.status === 'published' ? ('published' as const) : ('draft' as const),
-      images: product.images?.map((img) => img.url) || [],
+      images: product.images?.map((img) => normalizeImageUrlToPublic(img.url)) || [],
       product_type: productType,
       sku: firstVariant?.sku || '',
       price_toman: tomanValue,
