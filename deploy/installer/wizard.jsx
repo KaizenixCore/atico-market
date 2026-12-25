@@ -229,6 +229,7 @@ function Wizard() {
   const [msg, setMsg] = useState(null)
   const [dnsKey, setDnsKey] = useState("")
   const [originIp, setOriginIp] = useState("")
+  const [domainNote, setDomainNote] = useState(null)
   const [preflight, setPreflight] = useState(null)
   const [job, setJob] = useState({ steps: [], running: false, result: null, log: [] })
   const [touched, setTouched] = useState({})
@@ -376,10 +377,17 @@ function Wizard() {
     try {
       const r = await apiRaw("check", cfg)
       if (r.ok && info?.publicDocker && cfg.domain) {
-        const dns = await api("domain-dns", {names: [cfg.domain, cfg.adminDomain].filter(Boolean)})
+        const names = [cfg.domain, cfg.adminDomain].filter(Boolean)
+        const dns = await api("domain-dns", {names})
         if (dns.submitted) {
           setPreflight({state: "waiting", pendingNames: dns.submitted})
           return {ok: false}
+        }
+        if (dns.fallback) {
+          const next = {...cfg, domain: dns.fallback, adminDomain: ""}
+          setDomainNote({names, fallback: dns.fallback})
+          setConfig(next)
+          return runPreflight(next)
         }
         if (dns.name) {
           setDnsKey("")
@@ -434,6 +442,7 @@ function Wizard() {
       return
     }
     setMsg(null)
+    setDomainNote(null)
     setPreflight(null)
     setScreen("review")
   }
@@ -601,7 +610,7 @@ function Wizard() {
                 </label>
               ) : <p className="seg-sub">برای فعال‌کردن HTTPS، Certbot و افزونهٔ nginx باید نصب باشند.</p>}
               <div className="seg-sub">
-                اگر دامنه از CDN استفاده می‌کند، مبدا آن باید همین سرور باشد. با دسترسی DNS تنظیم‌شده روی سرور، نصاب در مرحلهٔ بررسی رکوردهای مفقود آروان یا Cloudflare را خودکار می‌سازد.
+                اگر دامنه از CDN استفاده می‌کند، مبدا آن باید همین سرور باشد. نصاب سرویس DNS را از رکوردهای NS تشخیص می‌دهد. اگر کلید ویرایش DNS روی سرور تنظیم باشد، رکوردهای مفقود آروان یا Cloudflare را خودکار می‌سازد. اگر کلید نباشد و دامنهٔ بالادستی به همین سرور وصل باشد، فروشگاه خودکار روی همان دامنه بالا می‌آید و پنل در مسیر <span dir="ltr">/atico-secure-2026/</span> باز می‌شود.
               </div>
             </div>
           ) : (
@@ -689,6 +698,12 @@ function Wizard() {
             <div className="sum-item"><small>حالت اجرا</small><b>{config.mode === "dev" ? "توسعه (dev)" : "پروداکشن (پیشنهادی)"}</b></div>
             <div className="sum-item"><small>کاتالوگ دمو</small><b>{config.seed !== false ? "فعال — محصولات و تصاویر بازیابی می‌شوند" : "غیرفعال"}</b></div>
           </div>
+
+          {domainNote ? (
+            <div className="alert ok" role="status">
+              رکورد DNS برای <b dir="ltr">{domainNote.names.join("، ")}</b> وجود نداشت و کلید ویرایش DNS روی سرور تنظیم نشده است. فروشگاه به‌صورت خودکار روی <b dir="ltr">{domainNote.fallback}</b> راه‌اندازی می‌شود و پنل روی <b dir="ltr">{domainNote.fallback}/atico-secure-2026/</b> باز می‌شود.
+            </div>
+          ) : null}
 
           {!preflight || preflight.state === "loading" ? (
             <div className="check-panel loading"><span className="ic-wrap"><span className="spinner" /></span><div><b>در حال بررسی سیستم…</b>پیش‌نیازها، پورت‌ها و امکان تنظیم دامنه بررسی می‌شوند.</div></div>

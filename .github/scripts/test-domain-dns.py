@@ -18,6 +18,50 @@ class WizardDNS(unittest.TestCase):
             with self.subTest(provider=provider):
                 self.exercise_provider(provider, setting)
 
+    def test_missing_subdomains_fall_back_to_connected_ancestor(self):
+        names = ["shop.example.org", "panel.example.org"]
+        with patch.object(dns, "resolves", side_effect=lambda name: name == "example.org"), \
+             patch.object(dns, "authority", return_value=("ArvanCloud", "example.org")), \
+             patch.object(dns, "api", side_effect=AssertionError("No API call expected")), \
+             patch.dict(os.environ, {"ATICO_ORIGIN_IP": "8.8.8.8"}, clear=True):
+            reply = self.wizard_call({"names": names})
+        self.assertEqual(reply["names"], names)
+        self.assertEqual(reply["fallback"], "example.org")
+        self.assertFalse(reply["hasKey"])
+        self.assertNotIn("submitted", reply)
+
+    def test_unsupported_provider_still_falls_back_to_ancestor(self):
+        names = ["shop.example.org"]
+        with patch.object(dns, "resolves", side_effect=lambda name: name == "example.org"), \
+             patch.object(dns, "authority", side_effect=ValueError("unsupported")), \
+             patch.dict(os.environ, {}, clear=True):
+            reply = self.wizard_call({"names": names})
+        self.assertEqual(reply["fallback"], "example.org")
+
+    def test_connected_storefront_keeps_host_for_missing_panel(self):
+        names = ["shop.example.org", "panel.example.org"]
+        with patch.object(dns, "resolves", side_effect=lambda name: name == "shop.example.org"), \
+             patch.object(dns, "authority", return_value=("Cloudflare", "example.org")), \
+             patch.dict(os.environ, {}, clear=True):
+            reply = self.wizard_call({"names": names})
+        self.assertEqual(reply["fallback"], "shop.example.org")
+
+    def test_missing_subdomains_without_ancestor_keep_key_request(self):
+        names = ["shop.example.org", "panel.example.org"]
+        with patch.object(dns, "resolves", return_value=False), \
+             patch.object(dns, "authority", return_value=("Cloudflare", "example.org")), \
+             patch.dict(os.environ, {}, clear=True):
+            reply = self.wizard_call({"names": names})
+        self.assertEqual(reply["names"], names)
+        self.assertEqual(reply["name"], "shop.example.org")
+        self.assertEqual(reply["provider"], "Cloudflare")
+        self.assertNotIn("fallback", reply)
+
+    def wizard_call(self, request):
+        with patch("sys.stdin", io.StringIO(json.dumps(request))), contextlib.redirect_stdout(io.StringIO()) as out:
+            dns.wizard()
+            return json.loads(out.getvalue())
+
     def exercise_provider(self, provider, setting):
         names = ["shop.example.org", "panel.example.org"]
         writes = []

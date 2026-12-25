@@ -79,6 +79,20 @@ def authority(name):
     raise ValueError(f"ساخت خودکار رکورد برای سرویس DNS دامنهٔ {name} در دسترس نیست.")
 
 
+def connected_ancestor(name):
+    """Nearest parent hostname that already resolves to a live route.
+
+    A domain whose apex points at the server can host the shop and the panel
+    without creating any DNS record or asking for provider credentials.
+    """
+    labels = name.split(".")
+    for start in range(1, len(labels) - 1):
+        candidate = ".".join(labels[start:])
+        if resolves(candidate):
+            return candidate
+    return None
+
+
 def create_missing(provider, zone, name, origin, key):
     kind = "A" if origin.version == 4 else "AAAA"
     if provider == "Cloudflare":
@@ -161,41 +175,68 @@ def wizard():
     from contextlib import redirect_stdout
 
     request = json.load(sys.stdin)
-    groups = {}
-    for name in dict.fromkeys(request["names"]):
+    names = list(dict.fromkeys(request["names"]))
+    for name in names:
         if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", name):
             raise ValueError("نام دامنه معتبر نیست.")
+    pending = []
+    for name in names:
         if resolves(name):
             continue
         if request.get("mode") == "status":
             print(json.dumps({"pending": name}))
             return
-        groups.setdefault(authority(name), []).append(name)
+        pending.append(name)
+    if not pending:
+        print("{}")
+        return
 
-    for (provider, zone), names in groups.items():
-        field = "ATICO_CF_API_TOKEN" if provider == "Cloudflare" else "ATICO_ARVAN_API_KEY"
-        key = os.environ.get(field)
+    fields = {"Cloudflare": "ATICO_CF_API_TOKEN", "ArvanCloud": "ATICO_ARVAN_API_KEY"}
+    ready = []
+    needs_key = []
+    unsupported = []
+    for name in pending:
+        try:
+            provider, zone = authority(name)
+        except ValueError as error:
+            unsupported.append(str(error))
+            continue
+        key = os.environ.get(fields[provider])
         ip = request.get("ip") or os.environ.get("ATICO_ORIGIN_IP")
         if "key" in request:
-            if (request.get("provider"), request.get("zone")) != (provider, zone):
-                continue
-            key, ip = request["key"], request.get("ip")
+            if (request.get("provider"), request.get("zone")) == (provider, zone):
+                key, ip = request["key"], request.get("ip")
         try:
             origin = ipaddress.ip_address(ip or "")
         except ValueError:
             origin = None
-        if not key or not origin or not origin.is_global or origin.is_multicast:
+        if key and origin and origin.is_global and not origin.is_multicast:
+            ready.append((provider, zone, name, origin, key))
+        else:
             if "key" in request:
                 raise ValueError("IP عمومی مبدا و کلید DNS معتبر لازم است.")
-            print(json.dumps({"names": names, "name": names[0], "zone": zone, "provider": provider,
-                              "hasKey": bool(key)}))
+            needs_key.append((provider, zone, name))
+
+    if needs_key or unsupported:
+        # The storefront often already resolves through the apex/zone domain.
+        # Reuse that live hostname automatically instead of requesting a key.
+        fallback = (names[0] if names[0] not in pending else connected_ancestor(pending[0]))
+        if fallback:
+            provider, zone, first = needs_key[0] if needs_key else (None, None, pending[0])
+            print(json.dumps({"names": names, "name": pending[0], "zone": zone or "",
+                              "provider": provider or "", "hasKey": False, "fallback": fallback}))
             return
-        with redirect_stdout(sys.stderr):
-            for name in names:
-                create_missing(provider, zone, name, origin, key)
-        print(json.dumps({"submitted": names}))
+        if unsupported:
+            raise ValueError(unsupported[0])
+        provider, zone, first = needs_key[0]
+        print(json.dumps({"names": names, "name": first, "zone": zone, "provider": provider,
+                          "hasKey": False}))
         return
-    print("{}")
+
+    with redirect_stdout(sys.stderr):
+        for provider, zone, name, origin, key in ready:
+            create_missing(provider, zone, name, origin, key)
+    print(json.dumps({"submitted": pending}))
 
 
 if __name__ == "__main__":
