@@ -377,6 +377,10 @@ function Wizard() {
       const r = await apiRaw("check", cfg)
       if (r.ok && info?.publicDocker && cfg.domain) {
         const dns = await api("domain-dns", {names: [cfg.domain, cfg.adminDomain].filter(Boolean)})
+        if (dns.submitted) {
+          setPreflight({state: "waiting", pendingNames: dns.submitted})
+          return {ok: false}
+        }
         if (dns.name) {
           setDnsKey("")
           setPreflight({state: "dns", dns})
@@ -395,9 +399,10 @@ function Wizard() {
     setBusy(true)
     setMsg(null)
     try {
-      await api("domain-dns", {names: [preflight.dns.name], ...preflight.dns, key: dnsKey, ip: originIp.trim()})
+      const dns = await api("domain-dns", {...preflight.dns, ...(dnsKey ? {key: dnsKey} : {}), ip: originIp.trim()})
+      if (!dns.submitted) { await runPreflight(config); return }
       setDnsKey("")
-      setPreflight({state: "waiting", pendingName: preflight.dns.name})
+      setPreflight({state: "waiting", pendingNames: dns.submitted})
     } catch (e) { setMsg({type: "err", text: e.message}) }
     finally { setBusy(false) }
   }
@@ -405,11 +410,11 @@ function Wizard() {
   useEffect(() => {
     if (screen !== "review" || preflight?.state !== "waiting") return
     let cancelled = false
-    const names = [config.domain, config.adminDomain].filter(Boolean)
+    const names = preflight.pendingNames
     const timer = setInterval(async () => {
       try {
-        const dns = await api("domain-dns", {names: [preflight.pendingName || names[0]]})
-        if (!cancelled && !dns.name) await runPreflight(config)
+        const dns = await api("domain-dns", {names, mode: "status"})
+        if (!cancelled && !dns.pending) await runPreflight(config)
       } catch (e) { if (!cancelled) setMsg({type: "err", text: e.message}) }
     }, 10000)
     return () => { cancelled = true; clearInterval(timer) }
@@ -596,7 +601,7 @@ function Wizard() {
                 </label>
               ) : <p className="seg-sub">برای فعال‌کردن HTTPS، Certbot و افزونهٔ nginx باید نصب باشند.</p>}
               <div className="seg-sub">
-                اگر دامنه از CDN استفاده می‌کند، مبدا آن باید همین سرور باشد. در مرحلهٔ بررسی می‌توانی رکورد مفقود ابر آروان یا Cloudflare را ثبت کنی.
+                اگر دامنه از CDN استفاده می‌کند، مبدا آن باید همین سرور باشد. با دسترسی DNS تنظیم‌شده روی سرور، نصاب در مرحلهٔ بررسی رکوردهای مفقود آروان یا Cloudflare را خودکار می‌سازد.
               </div>
             </div>
           ) : (
@@ -690,10 +695,10 @@ function Wizard() {
           ) : null}
           {preflight?.state === "dns" ? (
             <div className="form-grid">
-              <p className="full">برای <b dir="ltr">{preflight.dns.name}</b> آدرس DNS پیدا نشد. برای ساخت رکورد در {preflight.dns.provider}، کلید محدود به ویرایش DNS دامنهٔ <b dir="ltr">{preflight.dns.zone}</b> را وارد کن.</p>
+              <p className="full">سرویس DNS دامنهٔ <b dir="ltr">{preflight.dns.zone}</b>، {preflight.dns.provider} است. نصاب رکوردهای <b dir="ltr">{preflight.dns.names.join("، ")}</b> را با دسترسی ویرایش همین دامنه می‌سازد.</p>
               <Field label="IP عمومی مبدا"><input dir="ltr" value={originIp} onChange={e => setOriginIp(e.target.value)} /></Field>
-              <Field label="کلید API سرویس DNS"><input type="password" dir="ltr" autoComplete="off" value={dnsKey} onChange={e => setDnsKey(e.target.value)} /></Field>
-              <button type="button" className="btn btn-primary" onClick={provisionDns} disabled={busy || !originIp || !dnsKey}>ثبت رکورد DNS</button>
+              {!preflight.dns.hasKey && <Field label="کلید API سرویس DNS"><input type="password" dir="ltr" autoComplete="off" value={dnsKey} onChange={e => setDnsKey(e.target.value)} /></Field>}
+              <button type="button" className="btn btn-primary" onClick={provisionDns} disabled={busy || !originIp || (!dnsKey && !preflight.dns.hasKey)}>ثبت رکورد DNS</button>
             </div>
           ) : null}
           {preflight?.state === "waiting" ? <div className="check-panel loading" role="status">در انتظار انتشار رکورد DNS؛ نتیجه خودکار بررسی می‌شود.</div> : null}

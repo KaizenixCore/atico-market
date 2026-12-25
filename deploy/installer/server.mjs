@@ -39,6 +39,14 @@ const removalAssets = removalMode ? new Map(
 let removal = { running: false, steps: {}, result: null }
 const webSetup = process.env.ATICO_WEB_SETUP === "1"
 const publicDocker = process.env.ATICO_DOCKER_PUBLIC === "1"
+const dnsKeyFile = "/dev/shm/atico-installer-dns"
+let providerKeys = {}
+function consumeDnsKeys() {
+  if (process.env.ATICO_DOCKER !== "1" || !fs.existsSync(dnsKeyFile)) return
+  const [cf, arvan] = fs.readFileSync(dnsKeyFile, "utf8").split("\n")
+  fs.unlinkSync(dnsKeyFile)
+  providerKeys = {ATICO_CF_API_TOKEN: cf || "", ATICO_ARVAN_API_KEY: arvan || ""}
+}
 const allowDomainSetup = webSetup && process.env.ATICO_WEB_LOCAL !== "1" && process.env.ATICO_SETUP_SUDO === "1"
 let preparation = { state: webSetup ? "idle" : "ready", log: [] }
 
@@ -222,8 +230,10 @@ const server = http.createServer(async (req, res) => {
         (body.key !== undefined && (typeof body.key !== "string" || !/^[\x21-\x7e]{1,2048}$/.test(body.key)))) {
       return json(res, 400, { error: "مشخصات دامنه یا کلید معتبر نیست." })
     }
+    if (job?.running || job?.result?.ok) return json(res, 409, {error: "مرحلهٔ تنظیم DNS پایان یافته است."})
+    consumeDnsKeys()
     const child = spawn("python3", [path.join(SOURCE_ROOT, "deploy/domain-dns.py"), "wizard"],
-      {stdio: ["pipe", "pipe", "pipe"], timeout: 90000})
+      {stdio: ["pipe", "pipe", "pipe"], timeout: 90000, env: {...process.env, ...providerKeys}})
     let output = "", diagnostic = ""
     child.stdout.on("data", chunk => { output += chunk })
     child.stderr.on("data", chunk => { diagnostic = (diagnostic + chunk).slice(-600) })
@@ -259,6 +269,10 @@ const server = http.createServer(async (req, res) => {
     let body
     try { body = await readBody(req) } catch { return json(res, 400, { ok: false, error: "درخواست نصب نامعتبر است" }) }
     if (job?.running) return json(res,409,{ok:false,error:"نصب در حال اجراست"})
+    if (publicDocker) {
+      consumeDnsKeys()
+      providerKeys = {}
+    }
     logBuffer = []
     const steps = []
     job = { running: true, steps, startedAt: Date.now(), result: null }

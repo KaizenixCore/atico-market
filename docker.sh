@@ -16,12 +16,29 @@ compose=("${docker_client[@]}" compose -f compose.yaml)
 host_nginx=0
 host_nginx_bin=$(command -v nginx || true)
 if [[ -z "$host_nginx_bin" && -x /usr/sbin/nginx ]]; then host_nginx_bin=/usr/sbin/nginx; fi
+# Keys are opt-in, zone-scoped credentials supplied by the server owner.
+# Secret-manager files support unattended installs without putting keys in Git.
+if [[ "${1:-}" == --public || "${1:-}" == --repair-domain ]]; then
+  for key_name in ATICO_CF_API_TOKEN ATICO_ARVAN_API_KEY; do
+    file_var="${key_name}_FILE"
+    if [[ -z "${!key_name:-}" && -n "${!file_var:-}" ]]; then
+      [[ -r "${!file_var}" ]] || die "پروندهٔ کلید DNS تعیین‌شده قابل خواندن نیست."
+      printf -v "$key_name" '%s' "$(<"${!file_var}")"
+      export "$key_name"
+    fi
+  done
+fi
 if [[ "${1:-}" == --public ]]; then
   shift
   if [[ -z "${ATICO_ORIGIN_IP:-}" && -n "${SSH_CONNECTION:-}" ]]; then
     read -r _ _ ATICO_ORIGIN_IP _ <<< "$SSH_CONNECTION"
     export ATICO_ORIGIN_IP
   fi
+  if [[ -z "${ATICO_ORIGIN_IP:-}" ]] && command -v ip >/dev/null; then
+    ATICO_ORIGIN_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1);exit}}') || true
+    export ATICO_ORIGIN_IP
+  fi
+  public_install=1
   if [[ -n "$host_nginx_bin" ]] && nginx_host_binds_public_port; then
     host_nginx=1
     export ATICO_HOST_NGINX_HTTPS=0
@@ -89,6 +106,19 @@ case "$action" in
     fi
     (( $# == 0 )) || die "روش اجرا: bash docker.sh install [--public]"
     "${compose[@]}" up -d --build shop
+    if [[ "${public_install:-0}" == 1 && -n "${ATICO_CF_API_TOKEN:-}${ATICO_ARVAN_API_KEY:-}" ]]; then
+      # Feed only the installer via stdin and private tmpfs. Docker inspect,
+      # image layers, Compose YAML and the store environment contain no keys.
+      printf '%s\n%s\n' "${ATICO_CF_API_TOKEN:-}" "${ATICO_ARVAN_API_KEY:-}" |
+        "${compose[@]}" exec -T shop sh -ec '
+          if test -f "$XDG_DATA_HOME/atico-market/source/deploy/installer/state.json"; then cat >/dev/null; exit; fi
+          umask 077
+          file=$(mktemp /dev/shm/atico-dns.XXXXXXXX)
+          trap "rm -f -- $file" EXIT
+          cat >"$file"
+          mv -f -- "$file" /dev/shm/atico-installer-dns
+        '
+    fi
     if (( host_nginx )); then
       cid=$("${compose[@]}" ps -q shop)
       [[ "$cid" =~ ^[0-9a-f]{12,64}$ ]] || die "شناسهٔ کانتینر نصب پیدا نشد."

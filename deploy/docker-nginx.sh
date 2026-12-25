@@ -102,10 +102,17 @@ nginx_host_probe() {
     host="$site"
     if [[ "$route" != /ir ]]; then host="${panel:-$site}"; fi
     local url="$scheme://$host:$port$route"
-    origin=$(curl -fsS --noproxy '*' --max-time 12 --retry 8 --retry-max-time 180 --retry-all-errors \
-      --resolve "$host:$port:127.0.0.1" "$url") || return 1
-    # An unrelated default site or an edge error page can also return HTTP 200.
-    asset=$(grep -oE '/(_next/static/[^" ]+|atico-secure-2026/assets/[^" ]+)\.js' <<< "$origin" | head -1) || true
+    # Reload is asynchronous. A fresh TCP connection can still reach the old
+    # default vhost and get HTTP 200 before the new workers are accepting.
+    local attempt
+    asset=""
+    for ((attempt=0; attempt<60; attempt++)); do
+      if origin=$(curl -fsS --noproxy '*' --max-time 6 --resolve "$host:$port:127.0.0.1" "$url"); then
+        asset=$(grep -om1 -E '/(_next/static/[^" ]+|atico-secure-2026/assets/[^" ]+)\.js' <<< "$origin" | head -1) || true
+        [[ -z "$asset" ]] || break
+      fi
+      sleep 2
+    done
     if [[ -z "$asset" ]]; then printf 'پاسخ مبدا برای %s متعلق به فروشگاه نیست.\n' "$url" >&2; return 1; fi
     page=$(curl -fsSL --noproxy '*' --proto-redir '=https' --max-redirs 4 --max-time 18 --retry 2 "$url") || return 1
     if [[ "$page" != *"$asset"* ]]; then printf 'پاسخ عمومی %s با نسخهٔ روی مبدا هم‌خوان نیست.\n' "$url" >&2; return 1; fi
@@ -129,7 +136,7 @@ nginx_host_watch() {
       if "${run[@]}" test -f "$base.result"; then exit 0; fi
       "${run[@]}" touch "$base.working" || exit 1
       if output=$(nginx_host_publish "${fields[@]}" 2>&1); then result=ok
-      else result=$(printf 'failed\n%s' "${output: -1200}"); fi
+      else result=$(printf 'failed\n%s' "$(tail -c 2400 <<< "$output")"); fi
       printf '%s\n' "$output" >&2
       printf '%s\n' "$result" | "${run[@]}" sh -ec 'cat > "$1.tmp" && mv -- "$1.tmp" "$1"' sh "$base.result"
     ) 9>>.git/atico-domain.lock || return 1

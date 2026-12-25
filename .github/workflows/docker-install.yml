@@ -4,6 +4,7 @@ on:
     paths:
       - .github/workflows/docker-install.yml
       - .github/scripts/test-ssh.sh
+      - .github/scripts/test-domain-dns.py
       - bootstrap.sh
       - Dockerfile
       - compose*.yaml
@@ -23,6 +24,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - run: python3 .github/scripts/test-domain-dns.py
       - run: bash .github/scripts/test-ssh.sh
   ubuntu-prerequisites:
     runs-on: ubuntu-22.04

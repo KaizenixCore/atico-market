@@ -4,6 +4,8 @@ import ipaddress
 import json
 import os
 import re
+import shutil
+import subprocess
 import socket
 import sys
 import time
@@ -39,15 +41,35 @@ def resolves(name):
         raise
 
 
+def zone_nameservers(zone):
+    # Use the server's resolver first, including on networks without public DoH.
+    if shutil.which("node"):
+        probe = subprocess.run(["node", "--input-type=module", "-e", """
+            import { Resolver } from "node:dns/promises";
+            const resolver = new Resolver({timeout: 2000, tries: 2});
+            try { console.log(JSON.stringify(await resolver.resolveNs(process.argv[1]))) }
+            catch (e) { if (["ENOTFOUND","ENODATA"].includes(e.code)) console.log("[]"); else process.exitCode = 1 }
+        """, zone], capture_output=True, text=True, timeout=12)
+        if probe.returncode == 0:
+            return [ns.lower().rstrip(".") for ns in json.loads(probe.stdout)]
+    elif shutil.which("dig"):
+        probe = subprocess.run(["dig", "+time=2", "+tries=1", "+noall", "+comments", "+answer", zone, "NS"],
+                               capture_output=True, text=True, timeout=8)
+        if probe.returncode == 0 and re.search(r"status: (NOERROR|NXDOMAIN),", probe.stdout):
+            return [m.lower().rstrip(".") for m in re.findall(
+                rf"^{re.escape(zone)}[.]\s+\d+\s+IN\s+NS\s+(\S+)", probe.stdout, re.I | re.M)]
+    answer = api("https://dns.google/resolve?" + urlencode({"name": zone, "type": "NS"}))
+    if answer["Status"] not in (0, 3):
+        raise ValueError(f"بررسی DNS برای {zone} ناموفق بود.")
+    return [rr["data"].lower().rstrip(".") for rr in answer.get("Answer", [])
+            if rr["type"] == 2 and rr["name"].lower().rstrip(".") == zone]
+
+
 def authority(name):
     labels = name.split(".")
     for start in range(len(labels) - 1):
         zone = ".".join(labels[start:])
-        answer = api("https://dns.google/resolve?" + urlencode({"name": zone, "type": "NS"}))
-        if answer["Status"] not in (0, 3):
-            raise ValueError(f"بررسی DNS برای {zone} ناموفق بود.")
-        ns = [rr["data"].lower().rstrip(".") for rr in answer.get("Answer", [])
-              if rr["type"] == 2 and rr["name"].lower().rstrip(".") == zone]
+        ns = zone_nameservers(zone)
         if ns:
             for provider, suffixes in [("ArvanCloud", (".arvancdn.ir", ".arvancloud.ir")),
                                        ("Cloudflare", (".ns.cloudflare.com",))]:
@@ -136,26 +158,42 @@ def main(mode, names):
 
 
 def wizard():
+    from contextlib import redirect_stdout
+
     request = json.load(sys.stdin)
-    for name in request["names"]:
+    groups = {}
+    for name in dict.fromkeys(request["names"]):
         if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", name):
             raise ValueError("نام دامنه معتبر نیست.")
         if resolves(name):
             continue
-        provider, zone = authority(name)
-        if "key" not in request:
-            print(json.dumps({"name": name, "zone": zone, "provider": provider}))
+        if request.get("mode") == "status":
+            print(json.dumps({"pending": name}))
             return
-        if (provider, zone, name) != (request["provider"], request["zone"], request["name"]):
-            raise ValueError("سرویس DNS تغییر کرده است. دامنه را دوباره بررسی کن.")
-        origin = ipaddress.ip_address(request["ip"])
-        if not origin.is_global:
-            raise ValueError("IP عمومی مبدا لازم است.")
-        # Keep stdout exclusively for the JSON response sent to the browser.
-        from contextlib import redirect_stdout
+        groups.setdefault(authority(name), []).append(name)
+
+    for (provider, zone), names in groups.items():
+        field = "ATICO_CF_API_TOKEN" if provider == "Cloudflare" else "ATICO_ARVAN_API_KEY"
+        key = os.environ.get(field)
+        ip = request.get("ip") or os.environ.get("ATICO_ORIGIN_IP")
+        if "key" in request:
+            if (request.get("provider"), request.get("zone")) != (provider, zone):
+                continue
+            key, ip = request["key"], request.get("ip")
+        try:
+            origin = ipaddress.ip_address(ip or "")
+        except ValueError:
+            origin = None
+        if not key or not origin or not origin.is_global or origin.is_multicast:
+            if "key" in request:
+                raise ValueError("IP عمومی مبدا و کلید DNS معتبر لازم است.")
+            print(json.dumps({"names": names, "name": names[0], "zone": zone, "provider": provider,
+                              "hasKey": bool(key)}))
+            return
         with redirect_stdout(sys.stderr):
-            create_missing(provider, zone, name, origin, request["key"])
-        print(json.dumps({"submitted": name}))
+            for name in names:
+                create_missing(provider, zone, name, origin, key)
+        print(json.dumps({"submitted": names}))
         return
     print("{}")
 
