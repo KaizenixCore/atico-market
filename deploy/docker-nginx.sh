@@ -118,6 +118,7 @@ nginx_host_remove() {
   local config="/etc/nginx/conf.d/atico-market-docker-$id.conf"
   local backup="$config.atico-removing"
   if [[ -f "$config" && ! -L "$config" && "$(head -n 1 "$config")" == "# Atico Market Docker host proxy: $id" ]]; then
+    [[ ! -e "$backup" && ! -L "$backup" ]] || return 1
     docker_admin mv -n -- "$config" "$backup" || return 1
     if docker_admin "$host_nginx_bin" -t && nginx_host_reload; then
       docker_admin unlink "$backup" || return 1

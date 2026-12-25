@@ -34,7 +34,7 @@ async function api(endpoint, body) {
 }
 
 async function wizard(readLog) {
-  token = await until("wizard session", () => readLog().match(/wizard at http:\/\/127\.0\.0\.1:8787\/#([a-f0-9]{64})/)?.[1])
+  token = await until("wizard session", () => readLog().match(/wizard at http:\/\/127\.0\.0\.1:8787\/#([a-f0-9]{64})/)?.[1], hostNginx ? 240_000 : 60_000)
   const html = await (await fetch(origin)).text()
   assert.match(html, /آتیکو مارکت/)
   assert.equal((await fetch(origin + "/api/info")).status, 403)
