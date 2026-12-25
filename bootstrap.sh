@@ -417,6 +417,22 @@ if [[ "${1:-}" == --uninstall ]]; then
   exit 0
 fi
 
+if [[ "${1:-}" == --reinstall ]]; then
+  shift
+  reinstall_args=(--docker)
+  for arg in "$@"; do
+    case "$arg" in
+      --public) reinstall_args+=(--public) ;;
+      --no-browser) export ATICO_NO_BROWSER=1 ;;
+      -h|--help) printf '%s\n' 'روش اجرا: --reinstall [--public]'; exit 0 ;;
+      *) die "گزینهٔ ناشناخته در نصب تازه: $arg" ;;
+    esac
+  done
+  printf '%s\n' '[atico] حذف نصب قبلی برای شروع نصب تازه...'
+  uninstall_all --yes
+  set -- "${reinstall_args[@]}"
+fi
+
 if [[ "${1:-}" == --connect ]]; then
   shift
   connect_wizard "$@"

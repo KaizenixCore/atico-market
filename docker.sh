@@ -44,6 +44,13 @@ if [[ "${1:-}" == --public ]]; then
     export ATICO_HOST_NGINX_HTTPS=0
     if nginx_host_tls_available || nginx_host_can_install_tls; then ATICO_HOST_NGINX_HTTPS=1; fi
     compose+=(-f compose.host-nginx.yaml)
+    if [[ -d /run/systemd/system ]]; then
+      if (( EUID == 0 )); then
+        systemctl enable nginx >/dev/null 2>&1 || true
+      elif command -v sudo >/dev/null && sudo -n true 2>/dev/null; then
+        sudo -n systemctl enable nginx >/dev/null 2>&1 || true
+      fi
+    fi
     printf '%s\n' '[atico] Nginx موجود روی سرور ترافیک دامنه را به کانتینر منتقل می‌کند.'
   else
     compose+=(-f compose.public.yaml)
@@ -62,6 +69,10 @@ show_wizard() {
             '[atico] برای اتصال و باز شدن مرورگر، این فرمان را در ترمینال کامپیوتر خودت اجرا کن:'
           printf 'installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --connect %q %q\n' "$ssh_target" "$ssh_port"
           ;;
+        "[installer] ready")
+          printf '%s\n' '[atico] نصب کامل شد. فروشگاه و پنل در حال اجرا هستند.'
+          return 0
+          ;;
         "[installer] ترمینال را باز نگه دار."*) ;;
         *) printf '%s\n' "$line" ;;
       esac
@@ -73,6 +84,10 @@ show_wizard() {
     return
   fi
   while IFS= read -r line; do
+    if [[ "$line" == "[installer] ready" ]]; then
+      printf '%s\n' '[atico] نصب کامل شد. فروشگاه و پنل در حال اجرا هستند.'
+      return 0
+    fi
     printf '%s\n' "$line"
     if [[ "$line" =~ ^\[installer\]\ wizard\ at\ http://127\.0\.0\.1:8787/\#([a-f0-9]{64})$ ]]; then
       url="${line#\[installer\] wizard at }"
@@ -105,6 +120,19 @@ case "$action" in
       exit
     fi
     (( $# == 0 )) || die "روش اجرا: bash docker.sh install [--public]"
+    existing=$("${compose[@]}" ps -q shop 2>/dev/null || true)
+    if [[ -n "$existing" ]]; then
+      if "${docker_client[@]}" exec "$existing" test -f /home/node/shop/state/atico-market/container-ready 2>/dev/null; then
+        printf '%s\n' '[atico] فروشگاه از قبل نصب شده و در حال اجراست.' \
+          '[atico] برای دیدن دوبارهٔ صفحهٔ گرافیکی نصب، فرمان --reinstall --public را اجرا کن.'
+        exit 0
+      fi
+      printf '%s\n' '[atico] نصاب همین حالا روی سرور فعال است. برای اتصال از فرمان --connect استفاده کن.'
+      "${docker_client[@]}" logs "$existing" 2>&1 |
+        awk '/^\[installer\] wizard at / { last=$0 } END { if (last) print last }' | show_wizard || true
+      exit 0
+    fi
+    since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     "${compose[@]}" up -d --build shop
     if [[ "${public_install:-0}" == 1 && -n "${ATICO_CF_API_TOKEN:-}${ATICO_ARVAN_API_KEY:-}" ]]; then
       # Feed only the installer via stdin and private tmpfs. Docker inspect,
@@ -136,7 +164,7 @@ case "$action" in
         trap 'kill "$watcher_pid" 2>/dev/null || true' EXIT
       fi
     fi
-    "${compose[@]}" logs --follow --no-log-prefix shop | show_wizard
+    "${compose[@]}" logs --follow --since "$since" --no-log-prefix shop | show_wizard || true
     ;;
   remove)
     case "${1:-}" in

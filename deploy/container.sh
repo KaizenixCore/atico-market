@@ -65,6 +65,8 @@ else
   wizard=""
   [[ -f "$marker" ]] || exit 1
 fi
+# Tell the host launcher that startup or the install wizard has finished.
+printf '[installer] ready\n'
 
 last_renewal=0
 while true; do

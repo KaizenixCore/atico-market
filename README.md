@@ -1,236 +1,435 @@
+<img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,12,19,24,30&height=120&section=header"/>
+
 <a id="top"></a>
 <div align="center" dir="rtl">
 
+<!-- ANIMATED HEADER -->
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Rocket.png" width="100" alt="Rocket"/>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Glowing%20Star.png" width="60" alt="Star"/>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Rocket.png" width="100" alt="Rocket"/>
+
+<br><br>
+
+# 🚀 فروشگاه‌ساز آتیکو مارکت
+
+<h3>
+  <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Gear.png" width="20"/>
+  نصب خودکار • نصاب وب فارسی • داکر • دامنه و HTTPS خودکار • پنل فارسی
+  <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Gear.png" width="20"/>
+</h3>
+
+<p><i>KaizenixCore Edition</i></p>
+
+<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=2800&pause=900&color=F97316&center=true&vCenter=true&width=760&lines=One+Command+Install;Persian+RTL+Storefront;Admin+Panel+Included;Docker+%2B+Free+HTTPS+%2B+Auto+DNS;One+Command+Uninstall" alt="Typing SVG"/>
+
+<!-- BADGES -->
+<p>
+  <img src="https://img.shields.io/badge/Status-Stable-success?style=for-the-badge" alt="Status"/>
+  <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License"/>
+  <img src="https://img.shields.io/badge/زبان-فارسی%20RTL-16A34A?style=for-the-badge" alt="Persian"/>
+  <img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker"/>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js"/>
+  <img src="https://img.shields.io/badge/Medusa-v2-7C3AED?style=for-the-badge&logo=medusa&logoColor=white" alt="Medusa"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-15-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"/>
+  <img src="https://img.shields.io/badge/Nginx-HTTPS-009639?style=for-the-badge&logo=nginx&logoColor=white" alt="Nginx"/>
+</p>
+
 <img src="assets/readme/banner.svg" alt="فروشگاه‌ساز آتیکو مارکت" width="100%" />
-
-# 🛍️ فروشگاه‌ساز آتیکو مارکت
-
-**فروشگاه اینترنتی فارسی، راست‌به‌چپ و کامل؛ روی سرور خودت، با نصب یک‌فرمانی.**
-
-[![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org)
-[![Medusa](https://img.shields.io/badge/Medusa-v2-7C3AED?logo=medusa&logoColor=white)](https://medusajs.com)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com)
-[![Persian](https://img.shields.io/badge/زبان-فارسی%20RTL-16A34A)](https://github.com/KaizenixCore/atico-market)
-[![License](https://img.shields.io/badge/License-MIT-F97316)](LICENSE)
-
-[🚀 نصب سریع](#install) · [🖼️ تصاویر](#screenshots) · [✨ امکانات](#features) · [🧹 حذف فروشگاه](#uninstall) · [📚 مستندات](#docs)
 
 </div>
 
+<br>
+
+<!-- LANGUAGE NAVIGATION -->
+<div align="center" dir="rtl">
+<h3>🌍 انتخاب زبان</h3>
+
+<table>
+  <tr>
+    <td align="center" style="padding: 18px;">
+      <a href="README.md">
+        <img src="https://flagcdn.com/w80/ir.png" width="64" style="border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);"/><br><br>
+        <b>🇮🇷 فارسی</b>
+      </a>
+    </td>
+    <td align="center" style="padding: 18px;">
+      <a href="docs/README.en.md">
+        <img src="https://flagcdn.com/w80/gb.png" width="64" style="border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);"/><br><br>
+        <b>🇬🇧 English</b>
+      </a>
+    </td>
+    <td align="center" style="padding: 18px;">
+      <a href="docs/README.ar.md">
+        <img src="https://flagcdn.com/w80/sa.png" width="64" style="border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);"/><br><br>
+        <b>🇸🇦 العربية</b>
+      </a>
+    </td>
+    <td align="center" style="padding: 18px;">
+      <a href="docs/README.de.md">
+        <img src="https://flagcdn.com/w80/de.png" width="64" style="border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);"/><br><br>
+        <b>🇩🇪 Deutsch</b>
+      </a>
+    </td>
+  </tr>
+</table>
+</div>
+
+<br>
+
 ---
 
-## 📖 آتیکو مارکت چیست؟
+<br>
 
-آتیکو مارکت یک فروشگاه‌ساز کامل برای راه‌اندازی فروشگاه اینترنتی فارسی است. کافی است یک سرور لینوکسی داشته باشی؛ نصاب وب فارسی، خودش دیتابیس را می‌سازد، دموی آمادهٔ محصولات را وارد می‌کند، فروشگاه و پنل مدیریت را build می‌کند، سرویس‌ها را بالا می‌آورد و دامنه و HTTPS را با Nginx تنظیم می‌کند.
+<!-- NEW FEATURES BANNER -->
+<div align="center" dir="rtl">
+<table>
+<tr>
+<td>
 
-- 🇮🇷 **کاملاً فارسی و راست‌به‌چپ** — ویترین، پنل مدیریت، نصاب و پیام‌های خطا.
-- ⚡ **نصب با یک فرمان** — بدون نصب دستی Node.js، PostgreSQL، Nginx یا Docker.
-- 🌐 **دامنه و HTTPS خودکار** — تشخیص سرویس DNS، ساخت خودکار زیردامنه‌های مفقود و گواهی رایگان Let's Encrypt.
-- 🧩 **ماژول‌محور** — صفحه‌ساز اصلی و بلوکی، مدیریت هدر و فوتر، وبلاگ، ترب، پیامک، تلگرام و زرین‌پال.
-- 💬 **چت آنلاین و پشتیبانی** — ویجت شناور روی همهٔ صفحات فروشگاه، با پاسخ هوشمند و پنل گفتگو برای کارشناس.
-- 🧹 **حذف تمیز با یک فرمان** — پاک‌سازی کامل کانتینر، داده، دامنه و گواهی بدون باقی‌ماندن چیزی.
+### 🎉 تازه‌ترین تغییرات
 
----
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Sparkles.png" width="20"/> **چت آنلاین در پروداکشن فعال شد** — ویجت چت روی سایت واقعی نمایش داده می‌شود<br>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Sparkles.png" width="20"/> **حذف کامل با یک فرمان** — پاک‌سازی تمیز کانتینر، داده، دامنه و گواهی<br>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Sparkles.png" width="20"/> **نصب تازه با یک فرمان** — حذف نصب قبلی و باز شدن دوبارهٔ نصاب وب<br>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Sparkles.png" width="20"/> **اجرای خودکار پس از ری‌استارت** — فروشگاه بعد از روشن شدن سرور خودش بالا می‌آید<br>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Sparkles.png" width="20"/> **بستن خودکار ترمینال** — بعد از پایان نصب، ترمینال منتظر نمی‌ماند<br>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Sparkles.png" width="20"/> **دامنهٔ هوشمند** — تشخیص خودکار سرویس DNS و ساخت زیردامنه‌های مفقود<br>
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Sparkles.png" width="20"/> **راهنمای چهارزبانه** — فارسی، انگلیسی، عربی و آلمانی
 
-<a id="screenshots"></a>
-## 🖼️ تصاویر
+</td>
+</tr>
+</table>
+</div>
 
-<p align="center" dir="rtl">
-  <img src="assets/readme/storefront-home.webp" alt="صفحهٔ اصلی فروشگاه آتیکو مارکت" width="49%" />
-  <img src="assets/readme/storefront-product.webp" alt="صفحهٔ محصول با گالری تصویر و مشخصات" width="49%" />
-</p>
-<p align="center" dir="rtl">
-  <img src="assets/readme/storefront-blog.webp" alt="وبلاگ فروشگاه" width="41%" />
-  <img src="assets/readme/storefront-mobile.webp" alt="نمای موبایل فروشگاه" width="17%" />
-</p>
-
-<p align="center" dir="rtl">
-  <img src="assets/readme/installer-welcome.webp" alt="صفحهٔ آغاز نصاب وب آتیکو مارکت" width="82%" />
-</p>
-
-<p align="center"><sub>ویترین فارسی، صفحهٔ محصول، وبلاگ، نمای موبایل و نصاب وب یک‌مرحله‌ای</sub></p>
+<br>
 
 ---
 
-<a id="features"></a>
-## ✨ امکانات
+<br>
+
+## 📖 دربارهٔ پروژه
+
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Light%20Bulb.png" width="25" align="left"/>
+
+**فروشگاه‌ساز آتیکو مارکت** یک راه‌حل کامل برای راه‌اندازی فروشگاه اینترنتی فارسی روی سرور خودت است. کافی است یک سرور لینوکسی داشته باشی؛ نصاب وب فارسی خودش دیتابیس PostgreSQL را می‌سازد، دموی آمادهٔ محصولات و تصاویر را وارد می‌کند، فروشگاه Next.js و پنل مدیریت را build می‌کند، سرویس‌ها را بالا می‌آورد و دامنه و HTTPS را با Nginx و Let's Encrypt تنظیم می‌کند.
+
+نصاب هوشمند است: سیستم‌عامل را تشخیص می‌دهد، Docker و وابستگی‌ها را نصب می‌کند، سرویس DNS دامنه را از روی رکوردهای NS می‌شناسد، رکوردهای مفقود را می‌سازد و اگر کلید DNS نبود، نزدیک‌ترین دامنهٔ بالادستی را انتخاب می‌کند تا فروشگاه بدون تنظیم دستی بالا بیاید. همه‌چیز در یک محیط ایزولهٔ Docker اجرا می‌شود و بعد از ری‌استارت سرور هم خودش برمی‌گردد.
+
+<br>
+
+### 🆕 جدول تغییرات اخیر
+
+<div align="center" dir="rtl">
+
+| دسته | تغییر | توضیح |
+|:---:|:---|:---|
+| ✨ **قابلیت جدید** | چت آنلاین پروداکشن | ویجت چت در همهٔ صفحات نمایش داده می‌شود و با `is_enabled` پنل کنترل می‌شود |
+| ✨ **قابلیت جدید** | حذف یک‌فرمانی | پیدا کردن هوشمند کانتینر، حجم داده، شبکه، تصویر، Nginx، گواهی و پوشهٔ نصب |
+| ✨ **قابلیت جدید** | نصب مجدد یک‌فرمانی | حذف نصب قبلی و شروع فوری نصاب وب با `--reinstall` |
+| ✨ **قابلیت جدید** | اجرای خودکار پس از بوت | فعال‌سازی سرویس Docker و Nginx و سیاست `unless-stopped` کانتینر |
+| 🔧 **بهبود** | بستن ترمینال | بعد از پایان نصب، ترمینال خودش از حالت انتظار خارج می‌شود |
+| 🔧 **بهبود** | صفحهٔ گرافیکی پایدار | تشخیص نصب قبلی و راهنمای دقیق برای باز کردن دوبارهٔ نصاب |
+| 🌐 **دامنه** | DNS خودکار | ArvanCloud و Cloudflare با کلید محدود؛ در نبود کلید، انتخاب دامنهٔ بالادستی |
+| 📚 **مستندات** | README تصویری | بنر، اسکرین‌شات واقعی، آیکن، جدول‌ها و راهنمای گام‌به‌گام |
+
+</div>
+
+<br>
+
+### 🎯 این نصب‌کننده چه کار می‌کند؟
+
+<div align="center" dir="rtl">
+
+| مرحله | چه اتفاقی می‌افتد | چرا مهم است |
+|:---:|:---|:---|
+| **🔍 بررسی اولیه** | بررسی سیستم‌عامل، حافظه، دیسک و اینترنت | مطمئن می‌شویم سرور آمادهٔ اجراست |
+| **📥 دریافت سورس** | دریافت نسخهٔ آخر از GitHub | همیشه جدیدترین نسخه نصب می‌شود |
+| **🐳 داکر** | نصب و راه‌اندازی Docker، Compose و Buildx | محیط ایزوله و تمیز |
+| **🗄️ دیتابیس** | ساخت PostgreSQL 15 و بازیابی دموی کامل | محصولات، دسته‌بندی‌ها، تصاویر و مطالب آماده |
+| **⚙️ تنظیمات** | نوشتن `.env`ها، کلید انتشار، CORS و JWT امن | فروشگاه و پنل بدون تنظیم دستی کار می‌کنند |
+| **🏗️ ساخت** | build فروشگاه Next.js، پنل مدیریت و بک‌اند Medusa | نسخهٔ پروداکشن بهینه |
+| **🖥️ اجرا** | راه‌اندازی سرویس‌ها فقط روی `127.0.0.1` | امن و پایدار، با ری‌استارت خودکار |
+| **🌐 دامنه و HTTPS** | Nginx، Let's Encrypt و DNS خودکار | دسترسی عمومی امن با یک فرمان |
+| **✅ تأیید نهایی** | بررسی سلامت API، فروشگاه و پنل | از درست بودن همه‌چیز مطمئن می‌شویم |
+
+</div>
+
+<br>
+
+### 💡 چرا آتیکو مارکت؟
+
+<table>
+<tr>
+<td width="50%" valign="top" dir="rtl">
+
+#### ❌ راه‌اندازی دستی سنتی
+
+- چند ساعت کار فنی و پیچیده
+- نصب دستی Node.js، PostgreSQL و Nginx
+- تنظیم سخت DNS، دامنه و گواهی SSL
+- هماهنگی دشوار فروشگاه، API و پنل
+- بدون دموی آماده و بدون تصویر محصول
+- بدون زبان فارسی و راست‌به‌چپ
+- تنظیم دستی سرویس برای اجرای پس از ری‌استارت
+- حذف سخت و باقی‌ماندن فایل‌ها و کانتینرها
+
+</td>
+<td width="50%" valign="top" dir="rtl">
+
+#### ✅ فروشگاه‌ساز آتیکو مارکت
+
+- نصب کامل با **یک فرمان** و چند دقیقه
+- نصاب وب فارسی و گام‌به‌گام
+- **فروشگاه + پنل فارسی + API** یکپارچه
+- **دامنه و HTTPS خودکار** و پشتیبانی از ArvanCloud و Cloudflare
+- **دموی کامل** محصولات و تصاویر
+- **چت آنلاین** و پاسخ خودکار هوش مصنوعی
+- **اجرای خودکار** بعد از روشن شدن سرور
+- **حذف تمیز با یک فرمان** بدون باقی‌مانده
+
+</td>
+</tr>
+</table>
+
+<br>
+
+### 🎁 پس از نصب چه تحویل می‌گیری؟
+
+<div align="center" dir="rtl">
+
+| بخش | توضیح | دسترسی |
+|:---:|:---|:---|
+| **🛒 ویترین فروشگاه** | Next.js 15 با رابط فارسی و راست‌به‌چپ | `https://DOMAIN/ir` |
+| **🎛️ پنل مدیریت** | پنل فارسی برای محصولات، سفارش‌ها و محتوا | `https://DOMAIN/atico-secure-2026/` |
+| **⚙️ بک‌اند Medusa v2** | API فروشگاه و ماژول‌های اختصاصی | `https://DOMAIN/health` |
+| **🐘 PostgreSQL 15** | دیتابیس فروشگاه با دموی آماده | داخلی و امن |
+| **💬 ماژول چت** | ویجت شناور، پایگاه دانش و صندوق گفتگو | پنل → چت |
+| **🔐 HTTPS رایگان** | گواهی Let's Encrypt با تمدید خودکار | خودکار |
+| **🔄 اجرای خودکار** | بالا آمدن خودکار بعد از ری‌استارت سرور | خودکار |
+
+</div>
+
+<br>
+
+## ✨ امکانات کلیدی
+
+<div align="center" dir="rtl">
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Desktop%20Computer.png" width="50"/><br><br>
+      <b>🖥️ نصاب وب فارسی</b><br>
+      <sub>رابط گرافیکی گام‌به‌گام در مرورگر</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Package.png" width="50"/><br><br>
+      <b>🐳 محیط ایزولهٔ Docker</b><br>
+      <sub>تمیز، امن و قابل انتقال</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Locked%20with%20Key.png" width="50"/><br><br>
+      <b>🔒 امنیت</b><br>
+      <sub>HTTPS، CORS و کلیدهای تصادفی</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Counterclockwise%20Arrows%20Button.png" width="50"/><br><br>
+      <b>🔄 اجرای خودکار</b><br>
+      <sub>بازگشت خودکار پس از ری‌استارت</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Wrench.png" width="50"/><br><br>
+      <b>🌐 دامنهٔ هوشمند</b><br>
+      <sub>DNS خودکار و HTTPS رایگان</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Hammer%20and%20Wrench.png" width="50"/><br><br>
+      <b>🛠️ صفحه‌ساز و ماژول‌ها</b><br>
+      <sub>صفحه‌ساز اصلی، بلوکی و وبلاگ</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Books.png" width="50"/><br><br>
+      <b>💳 پرداخت و پیامک</b><br>
+      <sub>زرین‌پال، پیامک، تلگرام و ترب</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Wastebasket.png" width="50"/><br><br>
+      <b>🧹 حذف یک‌فرمانی</b><br>
+      <sub>پاک‌سازی کامل و تمیز</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+<br>
+
+### 💬 چت آنلاین و پشتیبانی
+
+- ویجت چت شناور روی همهٔ صفحات فروشگاه نمایش داده می‌شود و در پروداکشن فعال است.
+- روشن یا خاموش بودن آن از تنظیم `is_enabled` در پنل مدیریت، بخش **چت → تنظیمات** خوانده می‌شود.
+- پاسخ‌گویی خودکار با هوش مصنوعی، پایگاه دانش و صندوق گفتگو برای کارشناس در پنل آماده است.
+- برای مخفی کردن موقت روی مرورگر خودت: `localStorage.setItem("atico_chat_hidden", "1")`.
+
+<br>
+
+## 📸 تصاویر
+
+<div align="center" dir="rtl">
 
 ### 🛒 ویترین فروشگاه
 
-- رابط کاربری فارسی و راست‌به‌چپ با فونت وزیرمتن و اعداد فارسی.
-- صفحهٔ اصلی ماژولار: اسلایدر Hero، پیشنهاد ویژه، پرفروش‌ترین‌ها، جدیدترین‌ها، بنرهای الهام‌بخش، دسته‌بندی‌ها، برندها، خرید بر اساس اتاق و بخش‌های قابل تنظیم.
-- صفحهٔ محصول با گالری تصویر، انتخاب واریانت، مشخصات فنی، نقاط قوت و ضعف، دیدگاه‌ها، محصولات مرتبط، علاقه‌مندی‌ها و خرید سریع.
-- سبد خرید، تسویه‌حساب چندمرحله‌ای، روش‌های ارسال، سفارش‌ها و حساب کاربری مشتری.
-- دسته‌بندی، برند، فیلتر و جست‌وجوی محصولات، وبلاگ و صفحات محتوایی.
+| صفحهٔ اصلی | صفحهٔ محصول |
+| :---: | :---: |
+| ![صفحهٔ اصلی](assets/readme/storefront-home.webp) | ![صفحهٔ محصول](assets/readme/storefront-product.webp) |
 
-### 🧩 ماژول‌ساز و محتواساز
+<br>
 
-- **صفحه‌ساز اصلی (Home Builder):** هر بخش صفحهٔ اصلی جداگانه ویرایش می‌شود و فقط بعد از «انتشار» روی سایت می‌رود.
-- **صفحه‌ساز بلوکی (Pages):** ساختن و ویرایش صفحات دلخواه با بلوک‌های محتوایی.
-- **مدیریت هدر و فوتر:** اطلاعات تماس، ساعات پاسخ‌گویی، متن‌ها و نمادهای اعتماد.
-- **تنظیمات عمومی سایت:** لوگوی دسکتاپ و موبایل، فاوآیکون و اطلاعات کلی.
-- **مدیریت ماژول‌ها:** فعال‌سازی و مدیریت سرویس‌ها و افزونه‌های متصل به فروشگاه.
+### 📝 وبلاگ و نمای موبایل
 
-### 🎛️ پنل مدیریت فارسی
+| وبلاگ | موبایل |
+| :---: | :---: |
+| ![وبلاگ](assets/readme/storefront-blog.webp) | ![موبایل](assets/readme/storefront-mobile.webp) |
 
-- داشبورد با آمار فروش، نمودار درآمد و سفارش‌های اخیر.
-- محصولات: ایجاد و ویرایش، ویرایش گروهی، قیمت‌گذاری، موجودی، رسانه و گالری.
-- سفارش‌ها، مشتریان، دسته‌بندی‌ها، برندها، ویژگی‌ها و مشخصات فنی.
-- تأمین‌کنندگان، گزارش‌ها و تحلیل فروش.
-- مدیریت محتوا: وبلاگ، صفحات، بخش‌های صفحهٔ اصلی.
-- تنظیمات سایت، هدر و فوتر، امنیت و تغییر رمز.
+<br>
 
-### 💳 پرداخت، پیامک و سرویس‌های جانبی
+### 🖥️ نصاب وب فارسی
 
-- **درگاه پرداخت زرین‌پال** با ماژول اختصاصی.
-- **پیامک:** سرویس پیامک، رویدادها، کد یک‌بارمصرف (OTP) و گزارش ارسال.
-- **ربات تلگرام:** اتصال، صف ارسال محصولات، دسته‌بندی‌ها و گزارش‌ها.
-- **ترب:** همگام‌سازی قیمت و موجودی با فید آمادهٔ ترب.
-- **چت و پشتیبانی آنلاین:** ویجت چت شناور در همهٔ صفحات، پاسخ‌گویی خودکار با هوش مصنوعی، پایگاه دانش و صندوق گفتگو برای کارشناس.
+<p><i>رابط گرافیکی نصب؛ نام فروشگاه، حساب مدیر، دامنه و HTTPS را در چند مرحله ساده بگیر</i></p>
 
-### ⚙️ نصب و زیرساخت
+<img src="assets/readme/installer-welcome.webp" alt="نصاب وب آتیکو مارکت" width="88%" />
 
-- **نصاب وب فارسی:** پیش‌نیازها را خودکار نصب می‌کند، دیتابیس PostgreSQL و دموی محصولات را می‌سازد، فروشگاه و پنل را build می‌کند، سرویس‌ها را بالا می‌آورد و دامنه و HTTPS را با Nginx و Let's Encrypt تنظیم می‌کند.
-- **اجرای امن:** همهٔ سرویس‌ها فقط روی `127.0.0.1` گوش می‌دهند؛ دسترسی عمومی از طریق وب‌سرور یا تونل SSH است.
-- **هستهٔ Medusa v2** با ماژول‌های اختصاصی: برند، چت، محتوا، علاقه‌مندی، دانش‌نامه، ماژول‌ها، ویژگی‌های محصول، قیمت خرید، محصولات مرتبط، تنظیمات سایت، پیامک، کش استاتیک، تأمین‌کننده، تلگرام و زرین‌پال.
-- **ساختار Monorepo** (Turborepo + npm workspaces): `apps/backend`، `apps/storefront`، `apps/admin` و پکیج‌های مشترک.
+</div>
 
----
+<br>
 
-<a id="install"></a>
 ## 🚀 نصب سریع
 
-### ✅ پیش‌نیازها
+### 📝 پیش‌نیازها
 
-| مورد | حداقل | توضیح |
-|------|-------|-------|
-| سیستم‌عامل | Ubuntu 22.04 یا بالاتر (توزیع‌های دیگر لینوکس هم پشتیبانی می‌شوند) | روی macOS و Windows با Docker Desktop یا WSL2 |
-| دسترسی | کاربر root یا کاربر دارای sudo | برای نصب بسته‌ها و تنظیم Nginx |
-| حافظه | ۲ گیگابایت رم یا بیشتر | برای build فروشگاه و پنل |
-| دیسک | ۱۰ گیگابایت فضای خالی | شامل دیتابیس دمو و تصاویر |
-| دامنه (اختیاری) | رکورد A به IP سرور | برای انتشار عمومی و HTTPS |
-| اینترنت | دسترسی به GitHub، npm و Let's Encrypt | برای دریافت سورس، وابستگی‌ها و گواهی |
+<div align="center" dir="rtl">
 
-> 💡 **نکته:** نصاب خودش Docker و Compose و Buildx را روی Ubuntu، Debian، Fedora، Arch، Manjaro و openSUSE نصب می‌کند. لازم نیست چیزی از قبل نصب کنی.
+| نیازمندی | حداقل | پیشنهادی |
+| :--- | :---: | :---: |
+| **🖥️ سیستم‌عامل** | Ubuntu 22.04 / Debian 12 | Ubuntu 22.04 یا بالاتر |
+| **🔐 دسترسی** | کاربر root یا sudo | کاربر عادی دارای sudo |
+| **💾 رم** | ۲ گیگابایت | ۴ گیگابایت یا بیشتر |
+| **💿 فضای دیسک** | ۱۰ گیگابایت | ۲۰ گیگابایت یا بیشتر |
+| **🌐 دامنه (اختیاری)** | رکورد A به IP سرور | دامنه یا زیردامنهٔ اختصاصی |
+| **📡 اینترنت** | دسترسی به GitHub و npm | اتصال پایدار |
 
-### 🖥️ ۱) نصب روی سرور (روش پیشنهادی)
+</div>
 
-در ترمینال سرور، با کاربر root یا کاربر دارای sudo، این **یک فرمان** را اجرا کن:
+> 💡 **نکته:** نصاب خودش Docker، Compose، Buildx، Nginx و Certbot را در صورت نیاز نصب می‌کند. لازم نیست چیزی از قبل آماده کنی.
+
+### ⚡ نصب روی سرور با یک فرمان
+
+در ترمینال سرور (با کاربر root یا sudo) اجرا کن:
 
 ```bash
 installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --docker --public
 ```
 
-این فرمان این کارها را خودکار انجام می‌دهد:
-
-1. سورس آتیکو مارکت را در `~/.local/share/atico-market/source` می‌گیرد.
-2. Docker، Compose و Buildx را در صورت نیاز نصب می‌کند.
-3. اگر Nginx از قبل روی پورت ۸۰ یا ۴۴۳ باشد، خودش ترافیک دامنه را به کانتینر وصل می‌کند؛ در غیر این صورت پورت‌های ۸۰ و ۴۴۳ را مستقیم باز می‌کند.
-4. لینک نصاب را چاپ می‌کند و یک فرمان اتصال از کامپیوتر خودت به تو می‌دهد.
-
-**ترمینال سرور را تا پایان نصب باز بگذار.** نصاب روی سرور منتظر می‌ماند و ترمینال دوم را روی **کامپیوتر خودت** باز می‌کنی:
+سپس ترمینال دوم را روی **کامپیوتر خودت** باز کن و این فرمان را بزن تا مرورگر با صفحهٔ گرافیکی نصب باز شود:
 
 ```bash
 installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --connect root@SERVER_IP
 ```
 
-> `SERVER_IP` را با IP سرور خودت جایگزین کن (مثلاً `root@94.184.16.41`). این فرمان پورت نصاب را از طریق SSH منتقل می‌کند و مرورگر را باز می‌کند. اگر مرورگر باز نشد، لینک کامل چاپ‌شده را در مرورگر همان کامپیوتر وارد کن.
+> `SERVER_IP` را با IP سرور خودت عوض کن. اگر مرورگر خودکار باز نشد، لینک چاپ‌شده را در مرورگر وارد کن.
 
-### 🌐 ۲) نصب روی سرور راه دور با یک فرمان از کامپیوتر خودت
-
-اگر نمی‌خواهی دو ترمینال باز کنی، از ترمینال **کامپیوتر خودت** این را اجرا کن:
+### 🖥️ نصب کامل از کامپیوتر خودت با یک فرمان
 
 ```bash
 installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --ssh root@SERVER_IP --public
 ```
 
-این فرمان از طریق SSH نصاب را روی سرور اجرا می‌کند، پورت‌ها را منتقل می‌کند و مرورگر را روی همین کامپیوتر باز می‌کند.
+### 🔄 نصب تازه روی سروری که قبلاً فروشگاه دارد
 
-### 🐳 ۳) نصب محلی با Docker (بدون دامنه)
+اگر صفحهٔ گرافیکی نصب باز نمی‌شود، یعنی یک نصب قبلی هنوز روی سرور است. این فرمان نصب قبلی را کامل حذف می‌کند و بلافاصله نصاب وب جدید را بالا می‌آورد:
+
+```bash
+installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --reinstall --public
+```
+
+### 🐳 نصب محلی با Docker (بدون دامنه)
 
 ```bash
 installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --docker
 ```
 
-فروشگاه فقط روی `127.0.0.1` در دسترس است و با تونل SSH یا پیش‌نمایش مرورگر باز می‌شود. برای دیدن نسخهٔ عمومی به ازای هر فروشگاه، می‌توانی بعداً دامنه اضافه کنی.
-
-### 📦 ۴) نصب مستقیم بدون Docker
-
-روی Ubuntu یا Debian (از نشست تعاملی root هم می‌شود):
+### 📦 نصب مستقیم بدون Docker
 
 ```bash
 installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" --
 ```
 
-نصاب نام کاربر دارای sudo را می‌پرسد یا برایت حساب مدیر جدید می‌سازد. Node.js، PostgreSQL اختصاصی و Nginx را خودش آماده می‌کند.
+<br>
 
----
+### 🧭 مراحل نصب در مرورگر (مو به مو)
 
-## 🧭 نصب گام‌به‌گام در مرورگر (مو به مو)
+1. **شروع** — دکمهٔ «بررسی و آماده‌سازی سیستم» را بزن و صبر کن تا نوار پیشرفت کامل شود.
+2. **مشخصات فروشگاه** — نام فروشگاه را وارد کن.
+3. **حساب مدیر** — ایمیل مدیر و رمز قوی (حداقل ۱۴ نویسه) بگذار.
+4. **دامنه** — دامنهٔ اختصاصی (مثلاً `shop.example.com`) یا `127.0.0.1` برای نصب محلی.
+5. **دامنهٔ پنل (اختیاری)** — مثلاً `panel.example.com`؛ اگر خالی بماند پنل در `/atico-secure-2026/` باز می‌شود.
+6. **HTTPS و حالت اجرا** — HTTPS را روشن بگذار و «پروداکشن» را انتخاب کن.
+7. **شروع نصب** — در صفحهٔ بازبینی، همه‌چیز را چک کن و «شروع نصب» را بزن.
+8. **پایان** — لینک ویترین و پنل را باز کن و با ایمیل و رمز مدیر وارد شو. ترمینال بعد از پایان خودش بسته می‌شود.
 
-پس از اجرای فرمان نصب، مرورگر باز می‌شود (یا لینک `http://127.0.0.1:8787/#…` را باز می‌کنی). این مراحل را به ترتیب انجام بده:
+<br>
 
-1. **صفحهٔ آغاز** — دکمهٔ **«بررسی و آماده‌سازی سیستم»** را بزن. نصاب پیش‌نیازها، سورس و PostgreSQL را آماده می‌کند. نوار پیشرفت و گزارش را ببین و صبر کن تا سبز شود.
-2. **مشخصات فروشگاه** — نام فروشگاه را وارد کن (مثلاً «آتیکو مارکت»). این نام روی سایت و دیتابیس اعمال می‌شود.
-3. **حساب مدیر** — ایمیل مدیر و یک رمز قوی (حداقل ۱۴ نویسه) بگذار. با همین ایمیل و رمز وارد پنل مدیریت می‌شوی.
-4. **آدرس فروشگاه** — یکی از دو حالت:
-   - **دامنهٔ اختصاصی (برای انتشار عمومی):** دامنه را وارد کن، مثلاً `shop.example.com` یا `aticomarket.com`.
-   - **فقط همین سرور:** `127.0.0.1` برای نصب محلی و تست.
-5. **دامنهٔ پنل (اختیاری)** — اگر می‌خواهی پنل روی زیردامنهٔ جدا باز شود، مثلاً `panel.example.com`، واردش کن. اگر خالی بگذاری، پنل در مسیر `/atico-secure-2026/` روی همان دامنهٔ فروشگاه باز می‌شود.
-6. **HTTPS** — گزینهٔ «فعال‌سازی HTTPS با Let's Encrypt» را روشن بگذار تا گواهی رایگان خودکار گرفته شود.
-7. **حالت اجرا** — «پروداکشن (پیشنهادی)» را انتخاب کن. حالت توسعه فقط برای برنامه‌نویسی است.
-8. **بررسی و شروع نصب** — در صفحهٔ بازبینی، همه‌چیز را چک کن و **«شروع نصب»** را بزن. نصاب این مراحل را خودش انجام می‌دهد: بررسی سیستم، آماده‌سازی فایل‌ها، نصب وابستگی‌ها، ساخت PostgreSQL و بازیابی دموی کامل (محصولات، عکس‌ها، دسته‌بندی‌ها، صفحات و مطالب)، نوشتن تنظیمات، ساخت فروشگاه و پنل، ساخت حساب مدیر، راه‌اندازی سرویس‌ها، تنظیم دامنه و HTTPS و بررسی نهایی.
-9. **پایان** — «پایان و بستن نصاب» را بزن. آدرس‌های ویترین و پنل را یادداشت کن:
-   - ویترین: `https://DOMAIN/ir`
-   - پنل: `https://DOMAIN/atico-secure-2026/` یا `https://PANEL_DOMAIN/atico-secure-2026/`
-10. **ورود به پنل** — با ایمیل و رمزی که در مرحلهٔ ۳ ساختی وارد شو. سپس از بخش **چت** → **تنظیمات**، متن خوش‌آمدگویی و ساعات کاری چت را کامل کن.
+### 🌐 دامنه و DNS خودکار
 
-> ⚠️ **پشتیبان‌گیری:** بعد از پایان نصب، از دیتابیس و فایل‌های محرمانه (`apps/backend/.env`) نسخهٔ پشتیبان بگیر. پرداخت، پیامک و تلگرام به حساب و تنظیمات خود فروشگاه نیاز دارند.
+- **تشخیص سرویس DNS:** از روی رکوردهای NS، ArvanCloud یا Cloudflare تشخیص داده می‌شود.
+- **ساخت خودکار رکورد:** اگر کلید محدود `ATICO_ARVAN_API_KEY` یا `ATICO_CF_API_TOKEN` (یا نسخهٔ `_FILE`) روی سرور باشد، زیردامنه‌های مفقود خودکار ساخته می‌شوند.
+- **بدون کلید هم کار می‌کند:** اگر زیردامنه پاسخ ندهد و کلیدی نباشد، نزدیک‌ترین دامنهٔ بالادستی که به سرور وصل است انتخاب می‌شود و پنل در `/atico-secure-2026/` روی همان دامنه باز می‌شود.
+- **Nginx میزبان:** اگر سرور Nginx فعال داشته باشد، تنظیمات فروشگاه به همان اضافه می‌شود و سایت‌های دیگر دست‌نخورده می‌مانند.
+- **HTTPS رایگان:** گواهی Let's Encrypt صادر و تمدید خودکار آن فعال می‌شود.
 
----
+<br>
 
-## 🌐 دامنه، DNS و HTTPS خودکار
+## 🛠️ دستورهای مدیریت
 
-نصاب دامنه را هوشمند مدیریت می‌کند:
+<div align="center" dir="rtl">
 
-- **تشخیص سرویس DNS:** از روی رکوردهای NS دامنه، سرویس‌دهنده (ArvanCloud، Cloudflare یا غیره) را تشخیص می‌دهد.
-- **ساخت خودکار رکوردها:** اگر کلید API محدود به همان دامنه روی سرور موجود باشد (`ATICO_ARVAN_API_KEY` یا `ATICO_CF_API_TOKEN`، یا نسخهٔ فایل با پسوند `_FILE`)، رکوردهای مفقود ویترین و پنل را بدون پرسش می‌سازد و منتظر انتشار می‌ماند. رکوردهای موجود بازنویسی نمی‌شوند و حالت پراکسی دامنهٔ اصلی حفظ می‌شود.
-- **بدون کلید هم کار می‌کند:** اگر زیردامنهٔ خواسته‌شده هنوز پاسخ ندهد و کلید DNS وجود نداشته باشد، نصاب نزدیک‌ترین دامنهٔ بالادستی که به همین سرور وصل است (مثلاً `aticomarket.com`) را انتخاب می‌کند و پنل را در مسیر `/atico-secure-2026/` روی همان دامنه باز می‌کند. پس سایت بدون هیچ تنظیم دستی بالا می‌آید.
-- **Nginx میزبان:** اگر سرور از قبل Nginx روی پورت ۸۰ یا ۴۴۳ داشته باشد، تنظیمات فروشگاه به همان Nginx اضافه می‌شود و سرویس‌های دیگر دست‌نخورده می‌مانند. اگر Nginx نبود، کانتینر خودش پورت‌ها را باز می‌کند.
-- **HTTPS رایگان:** با Let's Encrypt و Certbot گواهی صادر می‌شود و تمدید خودکار آن فعال می‌شود.
+| کار | فرمان |
+|:---:|:---|
+| 🚀 نصب روی سرور | `bash -c "$installer" -- --docker --public` |
+| 🔗 اتصال به نصاب فعال | `bash -c "$installer" -- --connect root@SERVER_IP` |
+| 🔄 نصب تازه (حذف + نصب) | `bash -c "$installer" -- --reinstall --public` |
+| 🌐 بازیابی دامنه | `bash -c "$installer" -- --docker --repair-domain` |
+| 🧱 بازیابی ماژول‌ها | `cd ~/.local/share/atico-market/source && git pull --ff-only origin main && bash install.sh --repair-modules` |
+| 🧹 حذف کامل | `bash -c "$installer" -- --uninstall` |
+| 👀 دیدن فهرست حذف | `bash -c "$installer" -- --uninstall --dry-run` |
+| ⚡ حذف بدون پرسش | `bash -c "$installer" -- --uninstall --yes` |
 
-مثال تنظیم کلید آروان برای ساخت خودکار زیردامنه‌ها (اختیاری):
+</div>
 
-```bash
-install -m 600 /dev/null /root/.config/atico-arvan-key
-# کلید API آروان را داخل فایل بالا با ویرایشگر قرار بده
-export ATICO_ARVAN_API_KEY_FILE=/root/.config/atico-arvan-key
-```
+> در همهٔ فرمان‌های بالا، متغیر `installer` را اول با این خط بساز:
+> ```bash
+> installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh)
+> ```
 
-برای Cloudflare از `ATICO_CF_API_TOKEN` (با دسترسی Zone Read و DNS Edit همان دامنه) استفاده کن.
+<br>
 
-اگر نصب پشت Nginx میزبان در مرحلهٔ دامنه متوقف شد، این فرمان را در سرور اجرا کن تا بازیابی از کانتینر و داده‌های فعلی انجام شود:
-
-```bash
-installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --docker --repair-domain
-```
-
----
-
-<a id="uninstall"></a>
 ## 🧹 حذف فروشگاه از سرور
 
-اگر می‌خواهی فروشگاه را **کامل و تمیز** از سرور پاک کنی، کافی است در ترمینال سرور (با root یا کاربر دارای sudo) این **یک فرمان** را اجرا کنی:
+<div align="center" dir="rtl">
 
-```bash
+```
 installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --uninstall
 ```
 
-این فرمان هوشمند این موارد را خودش پیدا می‌کند و فهرست‌شان را قبل از حذف نشان می‌دهد:
+</div>
+
+این فرمان فقط داخل ترمینال اجرا می‌شود، خودش منابع فروشگاه را پیدا می‌کند، فهرست را نشان می‌دهد و بعد از تأیید همه را پاک می‌کند.
 
 | حذف می‌شود ✅ | حفظ می‌شود 🔒 |
-|---------------|----------------|
+|:---|:---|
 | کانتینر فروشگاه | رکوردهای DNS دامنه |
 | حجم‌های داده (دیتابیس، فایل‌ها، گواهی‌ها) | بسته‌های مشترک سیستم |
 | شبکه و تصویر Docker پروژه | سایت‌ها و دیتابیس‌های دیگر سرور |
@@ -239,88 +438,48 @@ installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-mark
 | گواهی HTTPS همین فروشگاه | |
 | سرویس انتشار دامنه | |
 
-پس از نمایش فهرست، از تو می‌خواهد کلمهٔ **«حذف»** را تایپ کنی تا پاک‌سازی دائمی شروع شود.
+> ⚠️ **قبل از حذف پشتیبان بگیر!** حذف دائمی است و داده‌ها برنمی‌گردند.
 
-**گزینه‌های بیشتر:**
+<br>
 
-```bash
-# فقط دیدن فهرست چیزهایی که حذف می‌شوند (بدون هیچ تغییری)
-installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --uninstall --dry-run
+## 🚨 رفع اشکال
 
-# حذف کامل بدون پرسش (برای اسکریپت‌ها)
-installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --uninstall --yes
-```
+<div align="center" dir="rtl">
 
-> ⚠️ **قبل از حذف، پشتیبان بگیر!** حذف دائمی است و داده‌ها برنمی‌گردند. اگر نصب مستقیم (بدون Docker) داری، همین فرمان خودش پاک‌کنندهٔ امن پروژه را اجرا می‌کند.
+| مشکل | راه‌حل |
+|:---|:---|
+| **صفحهٔ گرافیکی نصب باز نمی‌شود** | یک نصب قبلی روی سرور است؛ فرمان `--reinstall --public` را اجرا کن |
+| **چت روی سایت دیده نمی‌شود** | در پنل مدیریت، بخش چت → تنظیمات، `is_enabled` را روشن کن؛ سایت باید نسخهٔ جدید را اجرا کند |
+| **نصب در مرحلهٔ دامنه متوقف شد** | `bash -c "$installer" -- --docker --repair-domain` را در سرور اجرا کن |
+| **فروشگاه بعد از ری‌استارت بالا نمی‌آید** | Docker باید فعال باشد؛ نصاب از جدید خودش `systemctl enable docker` و `enable nginx` را انجام می‌دهد |
+| **فهرست ماژول‌ها خالی است** | `bash install.sh --repair-modules` را در پوشهٔ نصب اجرا کن |
+| **پنل باز نمی‌شود** | آدرس `https://DOMAIN/atico-secure-2026/login` را بررسی کن و از رمز مدیر استفاده کن |
+| **ترمینال بعد از نصب باز می‌ماند** | نسخهٔ جدید بعد از پایان نصب خودش خارج می‌شود؛ اگر باز بود Ctrl+C بزن |
 
-روش قدیمی‌تر از داخل پوشهٔ نصب هم کار می‌کند:
+</div>
 
-```bash
-cd "${ATICO_SOURCE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/atico-market/source}"
-bash docker.sh remove --plan
-bash docker.sh remove
-```
+<br>
 
----
+## 📁 ساختار پروژه
 
-## 🔧 پس از نصب
-
-### 💬 چت آنلاین
-
-ویجت چت شناور به‌صورت پیش‌فرض روی همهٔ صفحات فروشگاه نمایش داده می‌شود و در پروداکشن هم فعال است. روشن یا خاموش بودن آن از تنظیم `is_enabled` در پنل مدیریت خوانده می‌شود:
-
-1. وارد پنل مدیریت شو.
-2. از منو به بخش **چت** برو.
-3. در **تنظیمات**، متن خوش‌آمدگویی، ساعات کاری، تلفن و شبکه‌های اجتماعی را کامل کن.
-4. در **گفتگوها** پیام‌های مشتریان و پاسخ کارشناس را ببین.
-5. در **پایگاه دانش** و **هوش مصنوعی** پاسخ‌های خودکار ربات را تنظیم کن.
-
-اگر چت را خاموش کنی، ویجت از سایت حذف می‌شود. اگر خواستی فقط روی مرورگر خودت مخفی شود:
-
-```js
-localStorage.setItem("atico_chat_hidden", "1")   // مخفی
-localStorage.removeItem("atico_chat_hidden")     // نمایش دوباره
-```
-
-### 🧱 بازیابی فهرست ماژول‌ها
-
-اگر «سیستم ← ماژول‌ها» خالی بود، در پوشهٔ نصب اجرا کن:
-
-```bash
-git pull --ff-only origin main && bash install.sh --repair-modules
-```
-
-### 🔄 اتصال دوباره به نصاب
-
-```bash
-installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && bash -c "$installer" -- --connect USER@SERVER
-```
-
----
-
-## 🛠️ توسعه
-
-```bash
-npm install
-npm run dev            # اجرای هم‌زمان backend و storefront
-npm run backend:dev
-npm run storefront:dev
-cd apps/admin && npm run dev
-```
-
-### 📁 ساختار پروژه
+<div align="center" dir="rtl">
 
 | مسیر | نقش |
-|------|------|
-| `apps/backend` | سرور Medusa v2 (API و ماژول‌های اختصاصی) |
+|:---|:---|
+| `apps/backend` | سرور Medusa v2 و ماژول‌های اختصاصی |
 | `apps/storefront` | فروشگاه Next.js 15 |
 | `apps/admin` | پنل مدیریت فارسی RTL |
-| `deploy/installer` | نصاب وب (سرور، موتور نصب و رابط کاربری) و دموی دیتابیس |
-| `deploy/` | اسکریپت‌های Docker، Nginx میزبان و مدیریت دامنه |
-| `bootstrap.sh` | نصب، اتصال، بازیابی و حذف یک‌فرمانی |
+| `deploy/installer` | نصاب وب، موتور نصب و دموی دیتابیس |
+| `deploy/` | اسکریپت‌های Docker، Nginx میزبان و DNS |
+| `bootstrap.sh` | نصب، اتصال، نصب تازه، بازیابی و حذف یک‌فرمانی |
 | `install.sh` | شروع نصاب و نصب پیش‌نیازها |
 | `packages` | پکیج‌های مشترک Monorepo |
+| `docs/` | راهنمای زبان‌های انگلیسی، عربی و آلمانی |
 | `assets/readme` | تصاویر README |
+
+</div>
+
+<br>
 
 ### 🧪 نمودار معماری
 
@@ -336,21 +495,107 @@ flowchart LR
     B --> T[تلگرام / پیامک / زرین‌پال / ترب]
 ```
 
----
+<br>
 
-<a id="docs"></a>
 ## 📚 مستندات
 
-- [INSTALL.fa.md](INSTALL.fa.md) — راهنمای کامل نصب، دامنه، HTTPS، پشتیبان‌گیری و حذف
-- [SECURITY-OPERATIONS.fa.md](SECURITY-OPERATIONS.fa.md) — نکات امنیتی و عملیاتی
-- [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) — معماری و جزئیات فنی پروژه
+- 🇬🇧 [English Documentation](docs/README.en.md)
+- 🇸🇦 [الشرح بالعربية](docs/README.ar.md)
+- 🇩🇪 [Deutsche Dokumentation](docs/README.de.md)
+- 📘 [INSTALL.fa.md](INSTALL.fa.md) — راهنمای کامل نصب
+- 🔐 [SECURITY-OPERATIONS.fa.md](SECURITY-OPERATIONS.fa.md) — نکات امنیتی
+- 🧠 [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) — معماری فنی
+
+<br>
+
+## 📄 مجوز
+
+این پروژه تحت **مجوز MIT** منتشر شده است — فایل [LICENSE](LICENSE) را ببین.
+
+<br>
 
 ---
 
 <div align="center" dir="rtl">
 
-ساخته‌شده با ❤️ برای فروشگاه‌های ایرانی
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Smilies/Beating%20Heart.png" width="50"/>
 
-[⬆️ بازگشت به بالا](#top)
+## حمایت و مشارکت
+
+<p><i>اگر این پروژه به تو زمان داد، از توسعهٔ آن حمایت کن!</i></p>
+
+<a href="https://daramet.com/KaizenixCore">
+  <img src="https://img.shields.io/badge/💖_حمایت_از_طریق_دارمت-FF6B6B?style=for-the-badge" alt="Sponsor"/>
+</a>
+&nbsp;&nbsp;
+<a href="https://github.com/KaizenixCore/atico-market/stargazers">
+  <img src="https://img.shields.io/badge/⭐_ستاره_بده-181717?style=for-the-badge&logo=github" alt="Star"/>
+</a>
+&nbsp;&nbsp;
+<a href="https://github.com/KaizenixCore/atico-market/issues">
+  <img src="https://img.shields.io/badge/🐞_گزارش_اشکال-DC3545?style=for-the-badge&logo=github" alt="Bug"/>
+</a>
+
+<br><br>
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Money%20Bag.png" width="40"/><br>
+      <b>حمایت مالی</b><br>
+      <sub><a href="https://daramet.com/KaizenixCore">پرداخت در دارمت</a></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Megaphone.png" width="40"/><br>
+      <b>معرفی به دیگران</b><br>
+      <sub>پروژه را با دوستانت به اشتراک بگذار</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Laptop.png" width="40"/><br>
+      <b>مشارکت در کد</b><br>
+      <sub><a href="https://github.com/KaizenixCore/atico-market/pulls">ارسال Pull Request</a></sub>
+    </td>
+  </tr>
+</table>
+
+<br>
+
+---
+
+<br>
+
+<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Hand%20gestures/Love-You%20Gesture.png" width="45"/>
+
+### ساخته‌شده با ❤️ توسط
+
+# [KaizenixCore](https://github.com/KaizenixCore)
+
+<sub>توسعه‌دهندهٔ مستقل و عاشق نرم‌افزار آزاد</sub>
+
+<br>
+
+<a href="https://github.com/KaizenixCore/atico-market">
+  <img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub"/>
+</a>
+&nbsp;
+<a href="https://github.com/KaizenixCore/atico-market/issues">
+  <img src="https://img.shields.io/badge/گزارش_اشکال-DC3545?style=for-the-badge&logo=github&logoColor=white" alt="Bug"/>
+</a>
+&nbsp;
+<a href="https://daramet.com/KaizenixCore">
+  <img src="https://img.shields.io/badge/حمایت-FF6B6B?style=for-the-badge&logo=heart&logoColor=white" alt="Donate"/>
+</a>
+
+<br><br>
+
+<img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,12,19,24,30&height=90&section=footer"/>
+
+<sub>
+  © 2026 <b>KaizenixCore</b> • تحت مجوز <b>MIT</b>
+  <br><br>
+  <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Star.png" width="15"/>
+  اگر این پروژه به دردت خورد، یک ستاره بده!
+  <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Star.png" width="15"/>
+</sub>
 
 </div>

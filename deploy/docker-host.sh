@@ -129,6 +129,14 @@ docker_connect() {
   command -v docker >/dev/null || die "فرمان Docker در دسترس نیست. روی Windows یا macOS ابتدا Docker Desktop را نصب کن و در WSL دسترسی Docker را فعال کن."
   [[ -n "$engine" ]] || die "Docker پاسخ نداد. سرویس و دسترسی به Docker را بررسی کن."
   [[ "$engine" == linux ]] || die "Docker باید در حالت کانتینرهای Linux باشد."
+  # Make sure the Docker daemon starts again after a server reboot.
+  if [[ "$action" == install && -d /run/systemd/system ]]; then
+    if (( EUID == 0 )); then
+      systemctl enable docker >/dev/null 2>&1 || true
+    elif sudo -n true 2>/dev/null; then
+      sudo -n systemctl enable docker >/dev/null 2>&1 || true
+    fi
+  fi
 
   local missing=()
   if ! "${docker_client[@]}" compose version >/dev/null 2>&1; then missing+=(compose); fi

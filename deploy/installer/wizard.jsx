@@ -336,6 +336,8 @@ function Wizard() {
       await api("finish", {})
       setClosed(true)
       setMsg(null)
+      // Close the wizard tab when the browser allows it; otherwise show the closed notice.
+      window.setTimeout(() => { try { window.close() } catch {} }, 200)
     } catch (e) {
       setMsg({ type: "err", text: e.message })
     }
