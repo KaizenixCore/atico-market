@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
+import { request as httpRequest } from "node:http"
 import { setTimeout as sleep } from "node:timers/promises"
 
 const publicMode = process.env.ATICO_TEST_PUBLIC === "1"
@@ -96,11 +97,25 @@ if (publicMode) {
 
 async function verifyDomain() {
   const address = "http://127.0.0.1:" + (process.env.ATICO_HTTP_PORT || "80")
-  async function request(host, route, options = {}) {
-    return fetch(address + route, {
-      ...options,
-      headers: { Host: host, ...options.headers },
-      signal: AbortSignal.timeout(5000),
+  function request(host, route, { method = "GET", headers = {}, body } = {}) {
+    // Use the HTTP client so the exact virtual-host header reaches Nginx.
+    return new Promise((resolve, reject) => {
+      const req = httpRequest(address + route, {
+        method, headers: { Host: host, ...headers }, signal: AbortSignal.timeout(5000),
+      }, res => {
+        let responseBody = ""
+        if (body) res.setEncoding("utf8").on("data", chunk => { responseBody += chunk })
+        res.on("error", reject)
+        res.on("end", () => resolve({
+          status: res.statusCode,
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          headers: res.headers,
+          body: responseBody,
+        }))
+        res.resume()
+      })
+      req.on("error", reject)
+      req.end(body)
     })
   }
   for (const [host, route] of [
@@ -113,17 +128,17 @@ async function verifyDomain() {
       catch { return false }
     })
   }
-  const redirect = await request("panel.atico.test", "/", { redirect: "manual" })
-  assert.equal(redirect.headers.get("location"), "/atico-secure-2026/")
+  const redirect = await request("panel.atico.test", "/", {})
+  assert.equal(redirect.headers.location, "/atico-secure-2026/")
   assert.equal((await request("shop.atico.test", "/atico-secure-2026/login")).status, 404)
   const login = await request("shop.atico.test", "/auth/user/emailpass", {
     method: "POST",
     headers: { Origin: "http://panel.atico.test", "Content-Type": "application/json" },
     body: JSON.stringify({ email: adminEmail, password: adminPass }),
   })
-  assert.equal(login.headers.get("access-control-allow-origin"), "http://panel.atico.test")
+  assert.equal(login.headers["access-control-allow-origin"], "http://panel.atico.test")
   assert.ok(login.ok)
-  assert.ok((await login.json()).token)
+  assert.ok(JSON.parse(login.body).token)
 }
 
 function verifyVolumesRemoved() {
