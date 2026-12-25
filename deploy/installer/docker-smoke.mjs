@@ -106,7 +106,7 @@ assert.ok(login.ok, "Admin login failed")
 assert.ok((await login.json()).token)
 // The shop container must come back automatically after a server reboot.
 const containerId = docker("compose", "ps", "-q", "shop").trim()
-assert.equal(docker("inspect", "-f", "{{.HostConfig.RestartPolicy.Name}}", containerId), "unless-stopped")
+assert.equal(docker("inspect", "-f", "{{.HostConfig.RestartPolicy.Name}}", containerId).trim(), "unless-stopped")
 
 docker("compose", "restart", "shop")
 await verifyServices()
