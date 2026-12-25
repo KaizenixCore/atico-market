@@ -1,0 +1,8 @@
+services:
+  shop:
+    environment:
+      ATICO_DOCKER_PUBLIC: "1"
+      ATICO_HOST_NGINX: "1"
+      ATICO_HOST_NGINX_HTTPS: "${ATICO_HOST_NGINX_HTTPS:-0}"
+    ports:
+      - "127.0.0.1:${ATICO_PROXY_PORT:-18080}:80"

@@ -127,10 +127,11 @@ export function removalPlan(installation) {
   assertNoMounts(root)
   assertNoMounts(databaseDir)
   const installId = state.installId
-  const certificate = state.https && /^[a-f0-9]{24}$/.test(installId || "") ? `atico-market-${installId}` : null
+  const certificate = !state.hostNginx && state.https && /^[a-f0-9]{24}$/.test(installId || "") ? `atico-market-${installId}` : null
   return {
     store: state.storeName || "آتیکو مارکت", root, dbName: state.dbName, dbUser: state.dbUser,
     domain: state.domain, config: nginxConfig(installation), certificate,
+    hostNginxId: state.hostNginx && /^[a-f0-9]{24}$/.test(installId || "") ? installId : null,
     confirmation: `حذف ${state.dbName}`,
   }
 }
@@ -238,7 +239,7 @@ export async function removeStore(installation, confirmation, onStep = () => {})
     await step("domain", () => {
       if (plan.config) removeProxy(plan.config)
       if (plan.certificate) removeCertificate(plan.certificate)
-      if (plan.config && installation.state.https && !plan.certificate) {
+      if (plan.config && installation.state.https && !plan.certificate && !plan.hostNginxId) {
         return "مسیر دامنه برداشته شد. گواهی نصب قدیمی به دلیل نامشخص بودن مالکیت حفظ شد."
       }
       return plan.config || plan.certificate ? "پیکربندی اختصاصی دامنه بررسی و پاک‌سازی شد." : "پیکربندی اختصاصی دامنه پیدا نشد."

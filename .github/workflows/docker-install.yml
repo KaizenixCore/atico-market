@@ -63,15 +63,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [local, public]
+        mode: [local, public, host-nginx]
     env:
-      ATICO_TEST_PUBLIC: ${{ matrix.mode == 'public' && '1' || '0' }}
+      ATICO_TEST_PUBLIC: ${{ matrix.mode != 'local' && '1' || '0' }}
       ATICO_HTTP_PORT: "18080"
       ATICO_HTTPS_PORT: "18443"
-      COMPOSE_FILE: ${{ matrix.mode == 'public' && 'compose.yaml:compose.public.yaml' || 'compose.yaml' }}
+      ATICO_TEST_HOST_NGINX: ${{ matrix.mode == 'host-nginx' && '1' || '0' }}
+      ATICO_PROXY_PORT: "18081"
+      COMPOSE_FILE: ${{ matrix.mode == 'host-nginx' && 'compose.yaml:compose.host-nginx.yaml' || matrix.mode == 'public' && 'compose.yaml:compose.public.yaml' || 'compose.yaml' }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - if: matrix.mode == 'host-nginx'
+        run: |
+          sudo systemctl stop apache2 || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nginx
+          printf 'server { listen %s default_server; location / { return 200 "existing vhost"; } }\n' "$ATICO_HTTP_PORT" |
+            sudo tee /etc/nginx/conf.d/ci-existing-site.conf >/dev/null
+          sudo nginx -t
+          sudo systemctl enable --now nginx
+          sudo nginx -s reload
+          curl --retry 5 --retry-connrefused -fsS "http://127.0.0.1:$ATICO_HTTP_PORT/"
+      - if: matrix.mode != 'host-nginx'
+        run: |
           docker compose config --quiet
           docker compose -f compose.yaml -f compose.public.yaml config --quiet
           if ! docker compose --ansi never up -d --build > "$RUNNER_TEMP/compose-build.log" 2>&1; then
@@ -81,8 +95,17 @@ jobs:
             exit 1
           fi
       - run: |
+          if [[ "$ATICO_TEST_HOST_NGINX" == 1 ]]; then
+            sudo --preserve-env=ATICO_HTTP_PORT,ATICO_HTTPS_PORT,ATICO_PROXY_PORT \
+              bash docker.sh install --public > "$RUNNER_TEMP/host-nginx.log" 2>&1 &
+            installer_pid=$!
+            trap 'kill "$installer_pid" 2>/dev/null || true' EXIT
+          fi
           if ! node deploy/installer/docker-smoke.mjs > "$RUNNER_TEMP/atico-test.log" 2>&1; then
             cat "$RUNNER_TEMP/atico-test.log"
+            if [[ -f "$RUNNER_TEMP/host-nginx.log" ]]; then
+              sed -E 's/#[0-9a-f]{64}/#[session]/g' "$RUNNER_TEMP/host-nginx.log"
+            fi
             error=$(tail -n 25 "$RUNNER_TEMP/atico-test.log" | paste -sd ' ' -)
             echo "::error::$error"
             exit 1

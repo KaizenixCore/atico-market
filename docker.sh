@@ -10,9 +10,24 @@ case "$action" in
   *) die "روش اجرا: bash docker.sh install [--public] یا bash docker.sh remove [--plan | --cli]" ;;
 esac
 . deploy/docker-host.sh
+. deploy/docker-nginx.sh
 docker_connect "$action"
 compose=("${docker_client[@]}" compose -f compose.yaml)
-if [[ "${1:-}" == --public ]]; then compose+=(-f compose.public.yaml); shift; fi
+host_nginx=0
+host_nginx_bin=$(command -v nginx || true)
+if [[ -z "$host_nginx_bin" && -x /usr/sbin/nginx ]]; then host_nginx_bin=/usr/sbin/nginx; fi
+if [[ "${1:-}" == --public ]]; then
+  shift
+  if [[ -n "$host_nginx_bin" ]] && nginx_host_binds_public_port; then
+    host_nginx=1
+    export ATICO_HOST_NGINX_HTTPS=0
+    if nginx_host_tls_available || nginx_host_can_install_tls; then ATICO_HOST_NGINX_HTTPS=1; fi
+    compose+=(-f compose.host-nginx.yaml)
+    printf '%s\n' '[atico] Nginx موجود روی سرور ترافیک دامنه را به کانتینر منتقل می‌کند.'
+  else
+    compose+=(-f compose.public.yaml)
+  fi
+fi
 
 show_wizard() {
   if [[ "${ATICO_NO_BROWSER:-}" == 1 || -n "${SSH_CONNECTION:-}" ]]; then
@@ -48,6 +63,11 @@ case "$action" in
       printf '%s\n' '[atico] برای باز کردن نصاب، این فرمان را در یک ترمینال جدا روی کامپیوتر خودت اجرا کن.'
       printf 'ssh -N -o ExitOnForwardFailure=yes -p %q -L 127.0.0.1:8787:127.0.0.1:8787 -L 127.0.0.1:8000:127.0.0.1:8000 -L 127.0.0.1:9000:127.0.0.1:9000 -L 127.0.0.1:3001:127.0.0.1:3001 %q\n' "$ssh_port" "$ssh_target"
     fi
+    if (( host_nginx )); then
+      nginx_host_watch &
+      watcher_pid=$!
+      trap 'kill "$watcher_pid" 2>/dev/null || true' EXIT
+    fi
     "${compose[@]}" logs --follow --no-log-prefix shop | show_wizard
     ;;
   remove)
@@ -75,6 +95,11 @@ case "$action" in
     else
       "${compose[@]}" stop shop
       "${compose[@]}" run --rm --no-deps --service-ports shop remove | show_wizard
+    fi
+    nginx_id=$(awk -F '"' '$2 == "hostNginxId" { print $4 }' <<< "$plan")
+    if [[ -n "$nginx_id" ]]; then
+      [[ -n "$host_nginx_bin" ]] && nginx_host_remove "$nginx_id" ||
+        die "پاک‌سازی تنظیمات Nginx میزبان کامل نشد. شناسهٔ نصب: $nginx_id"
     fi
     "${compose[@]}" down --volumes --rmi local
     ;;

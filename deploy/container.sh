@@ -73,7 +73,7 @@ while true; do
   curl -fsS --max-time 10 http://127.0.0.1:9000/health >/dev/null || exit 1
   curl -fsS --max-time 10 http://127.0.0.1:8000/ir >/dev/null || exit 1
   curl -fsS --max-time 10 http://127.0.0.1:3001/atico-secure-2026/login >/dev/null || exit 1
-  if [[ "${ATICO_DOCKER_PUBLIC:-}" == 1 ]] && (( SECONDS - last_renewal >= 43200 )); then
+  if [[ "${ATICO_DOCKER_PUBLIC:-}" == 1 && "${ATICO_HOST_NGINX:-}" != 1 ]] && (( SECONDS - last_renewal >= 43200 )); then
     sudo -n certbot renew --quiet --deploy-hook 'nginx -s reload' || true
     last_renewal=$SECONDS
   fi

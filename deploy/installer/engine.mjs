@@ -31,6 +31,7 @@ export const SOURCE_ROOT = path.resolve(HERE, "..", "..")
 export const INSTALLER_DIR = path.resolve(HERE)
 export const SEED_DB = path.join(INSTALLER_DIR, "demo.sql.gz")
 const container = process.env.ATICO_DOCKER === "1"
+const hostNginx = container && process.env.ATICO_HOST_NGINX === "1"
 const serviceHost = container ? "0.0.0.0" : "127.0.0.1"
 
 export const DEFAULTS = {
@@ -178,6 +179,7 @@ export function domainSupport() {
   if (!root && spawnSync("sudo", ["-n", "true"], { timeout: 3000 }).status !== 0) {
     return { available: false, https: false, reason: "دسترسی sudo برای تنظیم دامنه فعال نیست. نصاب را دوباره از ترمینال اجرا کن." }
   }
+  if (hostNginx) return { available: true, https: process.env.ATICO_HOST_NGINX_HTTPS === "1" }
   const certbot = binPath("certbot")
   const plugins = spawnSync(root ? certbot : "sudo", root ? ["plugins"] : ["-n", certbot, "plugins"], { encoding: "utf8", timeout: 5000 })
   return { available: true, https: plugins.status === 0 && /^\* nginx\b/m.test(plugins.stdout || "") }
@@ -466,6 +468,7 @@ export async function install(cfgRaw, hooks = {}) {
         seed: cfg.seed,
         domain: cfg.domain || null,
         adminDomain: cfg.adminDomain || null,
+        hostNginx: hostNginx && !!cfg.domain,
         https: !!cfg.https,
         storeName: cfg.storeName,
       }
@@ -535,7 +538,7 @@ export async function install(cfgRaw, hooks = {}) {
         "proxy_set_header Host $host;",
         "proxy_set_header X-Real-IP $remote_addr;",
         "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
-        "proxy_set_header X-Forwarded-Proto $scheme;",
+        `proxy_set_header X-Forwarded-Proto ${hostNginx ? "$http_x_forwarded_proto" : "$scheme"};`,
         "proxy_set_header Upgrade $http_upgrade;",
         'proxy_set_header Connection "upgrade";',
       ].join("\n        ")
@@ -593,7 +596,9 @@ ${panelRoutes}
       if (rel.code !== 0) rel = container ? await priv(nginxBin, []) : await priv("systemctl", ["start", "nginx"])
       if (rel.code !== 0) throw new Error("اجرای وب‌سرور ناموفق بود: " + (rel.stderr || rel.stdout).slice(-300))
       emitLog(hooks, `reverse proxy configured for ${cfg.domain}`)
-      if (cfg.https) {
+      if (hostNginx) {
+        await requestHostNginx(cfg, installId)
+      } else if (cfg.https) {
         const names = cfg.adminDomain ? ["-d", cfg.domain, "-d", cfg.adminDomain] : ["-d", cfg.domain]
         const cb = await priv(binPath("certbot"), ["--nginx", ...names, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", `atico-market-${installId}`])
         if (cb.code !== 0) throw new Error("گرفتن گواهی HTTPS ناموفق بود. مطمئن شو دامنه به IP همین سرور وصل است و پورت ۸۰ باز است؛ یا گزینهٔ HTTPS را خاموش کن. " + (cb.stderr || cb.stdout).slice(-300))
@@ -621,7 +626,7 @@ ${panelRoutes}
       // admin
       const ac = await fetchWithRetry(`http://127.0.0.1:${cfg.adminPort}/atico-secure-2026/login`, 30)
       if (!ac) throw new Error("admin not ready")
-      if (cfg.domain) {
+      if (cfg.domain && !hostNginx) {
         const port = cfg.https ? 443 : 80
         for (const [host, url] of [[cfg.domain, `${cfg.siteUrl}/ir`], [cfg.adminDomain || cfg.domain, `${cfg.adminUrl}/login`]]) {
           const probed = spawnSync("curl", ["-fsS", "--noproxy", "*", "--output", "/dev/null", "-m", "12", "--resolve", `${host}:${port}:127.0.0.1`, url], { encoding: "utf8" })
@@ -642,6 +647,28 @@ ${panelRoutes}
     }
   } catch (e) {
     return { ok: false, error: redactSecrets(e.message,cfg), steps: steps.map(({name,status})=>({name,status})) }
+  }
+}
+
+async function requestHostNginx(cfg, installId) {
+  const stateDir = path.join(process.env.XDG_STATE_HOME, "atico-market")
+  const request = path.join(stateDir, "host-nginx-request")
+  const result = path.join(stateDir, `host-nginx-${installId}.result`)
+  const fields = [installId, cfg.domain, cfg.adminDomain, cfg.https ? "1" : "0", cfg.adminEmail]
+  fs.writeFileSync(request + ".tmp", fields.join("\n") + "\n", { mode: 0o600 })
+  fs.renameSync(request + ".tmp", request)
+  try {
+    for (let attempt = 0; attempt < 120; attempt++) {
+      if (fs.existsSync(result)) {
+        if (fs.readFileSync(result, "utf8").trim() === "ok") return
+        throw new Error("تنظیم Nginx میزبان موفق نشد. خروجی ترمینال نصب و DNS دامنه‌ها را بررسی کن.")
+      }
+      await new Promise(resolve => setTimeout(resolve, 2000))
+    }
+    throw new Error("Nginx میزبان پاسخ نداد. اجرای فرمان نصب را در ترمینال باز نگه دار.")
+  } finally {
+    fs.rmSync(request, { force: true })
+    fs.rmSync(result, { force: true })
   }
 }
 

@@ -5,6 +5,7 @@ import { request as httpRequest } from "node:http"
 import { setTimeout as sleep } from "node:timers/promises"
 
 const publicMode = process.env.ATICO_TEST_PUBLIC === "1"
+const hostNginx = process.env.ATICO_TEST_HOST_NGINX === "1"
 const origin = "http://127.0.0.1:8787"
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
 let token
@@ -48,7 +49,10 @@ async function verifyServices() {
   }
 }
 
-await wizard(() => docker("compose", "logs", "--no-log-prefix", "shop"))
+await wizard(() => {
+  try { return docker("compose", "logs", "--no-log-prefix", "shop") }
+  catch { return "" }
+})
 await api("prepare", {})
 await until("PostgreSQL", async () => {
   const info = await api("prepare")
@@ -146,13 +150,25 @@ function verifyVolumesRemoved() {
 }
 
 if (publicMode) {
+  if (hostNginx) {
+    const existing = await fetch("http://127.0.0.1:" + process.env.ATICO_HTTP_PORT)
+    assert.equal(await existing.text(), "existing vhost")
+  }
   const remove = ["docker.sh", "remove", "--public", "--cli", "--confirm"]
-  const rejected = spawn("bash", [...remove, "incorrect"], { stdio: "ignore" })
+  const command = hostNginx ? "sudo" : "bash"
+  const args = hostNginx ? ["--preserve-env=ATICO_HTTP_PORT,ATICO_HTTPS_PORT,ATICO_PROXY_PORT", "bash", ...remove] : remove
+  const rejected = spawn(command, [...args, "incorrect"], { stdio: "ignore" })
   const invalidExit = await new Promise(resolve => rejected.once("exit", resolve))
   assert.notEqual(invalidExit, 0)
   await verifyServices()
   assert.notEqual(docker("volume", "ls", "-q", "--filter", "label=com.docker.compose.project=atico-market").trim(), "")
-  execFileSync("bash", [...remove, "حذف atico_market"], { stdio: "inherit" })
+  execFileSync(command, [...args, "حذف atico_market"], { stdio: "inherit" })
+  if (hostNginx) {
+    const existing = await fetch("http://127.0.0.1:" + process.env.ATICO_HTTP_PORT)
+    assert.equal(await existing.text(), "existing vhost")
+    const nginx = execFileSync("sudo", ["nginx", "-T"], {encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]})
+    assert.doesNotMatch(nginx, /server_name (shop|panel)\.atico\.test;/)
+  }
   verifyVolumesRemoved()
   console.log("CLI confirmation, public proxy and volume cleanup passed")
 }
