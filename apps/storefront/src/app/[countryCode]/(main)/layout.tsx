@@ -71,7 +71,7 @@ export default async function PageLayout(props: { children: React.ReactNode }) {
       <Suspense fallback={null}>
         <BottomNavBar />
       </Suspense>
-      {/* ATICO-CHAT-P1 — پیش‌نمایش آزمایشی ویجت چت؛ فقط dev و با فلگ localStorage */}
+      {/* ویجت چت شناور؛ نمایش آن با تنظیم is_enabled در پنل مدیریت کنترل می‌شود */}
       <Suspense fallback={null}>
         <ChatPreviewGate />
       </Suspense>

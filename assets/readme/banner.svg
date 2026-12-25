@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-label="فروشگاه‌ساز آتیکو مارکت">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#111c31"/>
+      <stop offset="1" stop-color="#1a2338"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb923c"/>
+      <stop offset="1" stop-color="#f43f5e"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fb923c" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#fb923c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="420" rx="28" fill="url(#bg)"/>
+  <circle cx="1080" cy="70" r="260" fill="url(#glow)"/>
+  <circle cx="180" cy="380" r="220" fill="#38bdf8" opacity="0.06"/>
+  <g stroke="#ffffff" stroke-opacity="0.05">
+    <path d="M0 105H1280M0 210H1280M0 315H1280"/>
+    <path d="M160 0V420M320 0V420M480 0V420M640 0V420M800 0V420M960 0V420M1120 0V420"/>
+  </g>
+
+  <!-- Stylized storefront preview on the left -->
+  <g transform="translate(56 74)">
+    <rect width="430" height="272" rx="20" fill="#0f172a" stroke="#ffffff" stroke-opacity="0.14"/>
+    <rect x="18" y="18" width="394" height="30" rx="9" fill="#1e293b"/>
+    <circle cx="36" cy="33" r="5" fill="#fb923c"/>
+    <rect x="286" y="26" width="108" height="14" rx="7" fill="#fb923c" opacity="0.9"/>
+    <rect x="18" y="62" width="394" height="92" rx="12" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.10"/>
+    <rect x="286" y="78" width="110" height="14" rx="7" fill="#f8fafc" opacity="0.9"/>
+    <rect x="246" y="100" width="150" height="10" rx="5" fill="#cbd5e1" opacity="0.45"/>
+    <rect x="286" y="120" width="92" height="20" rx="10" fill="url(#accent)"/>
+    <rect x="280" y="82" width="78" height="64" rx="10" fill="#ffffff" opacity="0.14"/>
+    <rect x="18" y="168" width="92" height="86" rx="12" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.08"/>
+    <rect x="120" y="168" width="92" height="86" rx="12" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.08"/>
+    <rect x="222" y="168" width="92" height="86" rx="12" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.08"/>
+    <rect x="324" y="168" width="88" height="86" rx="12" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.08"/>
+    <rect x="30" y="180" width="68" height="40" rx="8" fill="#fb923c" opacity="0.35"/>
+    <rect x="132" y="180" width="68" height="40" rx="8" fill="#38bdf8" opacity="0.30"/>
+    <rect x="234" y="180" width="68" height="40" rx="8" fill="#f43f5e" opacity="0.28"/>
+    <rect x="336" y="180" width="64" height="40" rx="8" fill="#34d399" opacity="0.28"/>
+    <circle cx="392" cy="238" r="17" fill="url(#accent)"/>
+    <path d="M385 238h14M392 231v14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Right side: title and features -->
+  <g font-family="Tahoma, 'Segoe UI', 'DejaVu Sans', sans-serif" text-anchor="end">
+    <g transform="translate(1176 72)">
+      <rect x="-74" y="0" width="74" height="74" rx="18" fill="url(#accent)"/>
+      <path d="M-58 28h42l-4 30h-34z" fill="#fff" opacity="0.94"/>
+      <path d="M-50 28c0-11 6-18 13-18s13 7 13 18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <text x="1080" y="96" font-size="20" font-weight="700" fill="#fb923c">فروشگاه‌ساز فارسی و هوشمند</text>
+    <text x="1176" y="168" font-size="62" font-weight="800" fill="#ffffff">آتیکو مارکت</text>
+    <text x="1176" y="216" font-size="23" fill="#cbd5e1">فروشگاه اینترنتی راست‌به‌چپ، با پنل مدیریت فارسی</text>
+    <text x="1176" y="250" font-size="23" fill="#cbd5e1">روی سرور خودت؛ با نصب یک‌فرمانی و دامنهٔ خودکار</text>
+  </g>
+
+  <g font-family="Tahoma, 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" text-anchor="middle">
+    <g>
+      <rect x="560" y="312" width="172" height="44" rx="22" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.16"/>
+      <text x="646" y="340" fill="#f8fafc">نصب با یک فرمان</text>
+    </g>
+    <g>
+      <rect x="740" y="312" width="142" height="44" rx="22" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.16"/>
+      <text x="811" y="340" fill="#f8fafc">Next.js 15</text>
+    </g>
+    <g>
+      <rect x="890" y="312" width="140" height="44" rx="22" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.16"/>
+      <text x="960" y="340" fill="#f8fafc">Medusa v2</text>
+    </g>
+    <g>
+      <rect x="1038" y="312" width="138" height="44" rx="22" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.16"/>
+      <text x="1107" y="340" fill="#f8fafc">Docker</text>
+    </g>
+  </g>
+
+  <text x="56" y="392" font-family="Tahoma, 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="15" fill="#94a3b8" text-anchor="start">github.com/KaizenixCore/atico-market</text>
+</svg>
