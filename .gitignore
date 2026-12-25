@@ -77,6 +77,8 @@ medusa-config.ts.backup*
 !/deploy/container.sh
 !/deploy/docker-host.sh
 !/deploy/docker-nginx.sh
+!/deploy/domain-dns.py
+!/deploy/domain-recovery.mjs
 
 nohup.out
 apps/backend/nohup.out

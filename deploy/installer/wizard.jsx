@@ -227,6 +227,8 @@ function Wizard() {
   const [screen, setScreen] = useState("welcome")
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  const [dnsKey, setDnsKey] = useState("")
+  const [originIp, setOriginIp] = useState("")
   const [preflight, setPreflight] = useState(null)
   const [job, setJob] = useState({ steps: [], running: false, result: null, log: [] })
   const [touched, setTouched] = useState({})
@@ -253,6 +255,7 @@ function Wizard() {
       .then(([inf, cur]) => {
         if (!alive) return
         setInfo(inf)
+        setOriginIp(inf.originIp || "")
         setPreparation(inf.preparation)
         setConfig({ domain: "", https: false, storeName: "آتیکو مارکت", ...(inf.defaults || {}) })
         const j = cur || { steps: [], running: false, result: null, log: [] }
@@ -372,6 +375,14 @@ function Wizard() {
     setPreflight({ state: "loading", errors: [] })
     try {
       const r = await apiRaw("check", cfg)
+      if (r.ok && info?.publicDocker && cfg.domain) {
+        const dns = await api("domain-dns", {names: [cfg.domain, cfg.adminDomain].filter(Boolean)})
+        if (dns.name) {
+          setDnsKey("")
+          setPreflight({state: "dns", dns})
+          return {ok: false}
+        }
+      }
       setPreflight({ state: r.ok ? "ok" : "err", errors: r.data?.errors || [r.data?.error || "بررسی ناموفق بود"] })
       return r
     } catch (e) {
@@ -379,6 +390,30 @@ function Wizard() {
       return { ok: false }
     }
   }
+
+  async function provisionDns() {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await api("domain-dns", {names: [preflight.dns.name], ...preflight.dns, key: dnsKey, ip: originIp.trim()})
+      setDnsKey("")
+      setPreflight({state: "waiting", pendingName: preflight.dns.name})
+    } catch (e) { setMsg({type: "err", text: e.message}) }
+    finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    if (screen !== "review" || preflight?.state !== "waiting") return
+    let cancelled = false
+    const names = [config.domain, config.adminDomain].filter(Boolean)
+    const timer = setInterval(async () => {
+      try {
+        const dns = await api("domain-dns", {names: [preflight.pendingName || names[0]]})
+        if (!cancelled && !dns.name) await runPreflight(config)
+      } catch (e) { if (!cancelled) setMsg({type: "err", text: e.message}) }
+    }, 10000)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [screen, preflight])
 
   function setField(key, value) {
     setConfig((c) => ({ ...c, [key]: value }))
@@ -561,7 +596,7 @@ function Wizard() {
                 </label>
               ) : <p className="seg-sub">برای فعال‌کردن HTTPS، Certbot و افزونهٔ nginx باید نصب باشند.</p>}
               <div className="seg-sub">
-                رکورد DNS هر دامنه باید به IP همین سرور اشاره کند. برای HTTPS، پورت‌های ۸۰ و ۴۴۳ را در دسترس بگذار.
+                اگر دامنه از CDN استفاده می‌کند، مبدا آن باید همین سرور باشد. در مرحلهٔ بررسی می‌توانی رکورد مفقود ابر آروان یا Cloudflare را ثبت کنی.
               </div>
             </div>
           ) : (
@@ -653,6 +688,15 @@ function Wizard() {
           {!preflight || preflight.state === "loading" ? (
             <div className="check-panel loading"><span className="ic-wrap"><span className="spinner" /></span><div><b>در حال بررسی سیستم…</b>پیش‌نیازها، پورت‌ها و امکان تنظیم دامنه بررسی می‌شوند.</div></div>
           ) : null}
+          {preflight?.state === "dns" ? (
+            <div className="form-grid">
+              <p className="full">برای <b dir="ltr">{preflight.dns.name}</b> آدرس DNS پیدا نشد. برای ساخت رکورد در {preflight.dns.provider}، کلید محدود به ویرایش DNS دامنهٔ <b dir="ltr">{preflight.dns.zone}</b> را وارد کن.</p>
+              <Field label="IP عمومی مبدا"><input dir="ltr" value={originIp} onChange={e => setOriginIp(e.target.value)} /></Field>
+              <Field label="کلید API سرویس DNS"><input type="password" dir="ltr" autoComplete="off" value={dnsKey} onChange={e => setDnsKey(e.target.value)} /></Field>
+              <button type="button" className="btn btn-primary" onClick={provisionDns} disabled={busy || !originIp || !dnsKey}>ثبت رکورد DNS</button>
+            </div>
+          ) : null}
+          {preflight?.state === "waiting" ? <div className="check-panel loading" role="status">در انتظار انتشار رکورد DNS؛ نتیجه خودکار بررسی می‌شود.</div> : null}
           {preflight?.state === "ok" ? (
             <div className="check-panel ok"><span className="ic-wrap"><IconCheck size={20} /></span><div><b>سیستم آماده است</b>همهٔ پیش‌نیازها و پورت‌ها درست هستند. می‌توانی نصب را شروع کنی.</div></div>
           ) : null}

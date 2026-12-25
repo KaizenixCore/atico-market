@@ -79,10 +79,23 @@ await until("production build and catalog verification", async () => {
       completed.add(step.name)
     }
   }
+  if (hostNginx && progress.result && !progress.result.ok && progress.result.error.includes("پاسخ عمومی")) {
+    assert.ok(completed.has("start-services"))
+    return true
+  }
   if (progress.result && !progress.result.ok) throw new Error(progress.result.error + "\n" + progress.log.join("\n"))
   return progress.result?.ok
 }, 1_080_000)
-await api("finish", {})
+if (hostNginx) {
+  assert.equal((await api("progress")).result.ok, false, "incorrect CDN route must fail")
+  execFileSync("sudo", ["rm", "/etc/nginx/conf.d/ci-edge.conf"])
+  execFileSync("sudo", ["nginx", "-s", "reload"])
+  execFileSync("sudo", ["--preserve-env=ATICO_HTTP_PORT,ATICO_HTTPS_PORT,ATICO_PROXY_PORT",
+    "bash", "docker.sh", "install", "--repair-domain"], {stdio: "inherit"})
+  console.log("Recovered existing installation after a domain failure")
+} else {
+  await api("finish", {})
+}
 await verifyServices()
 const login = await fetch("http://127.0.0.1:9000/auth/user/emailpass", {
   method: "POST",

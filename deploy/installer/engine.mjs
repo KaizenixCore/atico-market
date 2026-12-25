@@ -658,17 +658,22 @@ async function requestHostNginx(cfg, installId) {
   fs.writeFileSync(request + ".tmp", fields.join("\n") + "\n", { mode: 0o600 })
   fs.renameSync(request + ".tmp", request)
   try {
-    for (let attempt = 0; attempt < 120; attempt++) {
+    for (let attempt = 0; attempt < 900; attempt++) {
       if (fs.existsSync(result)) {
-        if (fs.readFileSync(result, "utf8").trim() === "ok") return
-        throw new Error("تنظیم Nginx میزبان موفق نشد. خروجی ترمینال نصب و DNS دامنه‌ها را بررسی کن.")
+        const reply = fs.readFileSync(result, "utf8").trim()
+        if (reply === "ok") return
+        throw new Error("انتشار دامنه کامل نشد. " + reply.replace(/^failed\s*/, "").slice(-1200) + " برای ادامه از همین مرحله، --docker --repair-domain را در سرور اجرا کن.")
+      }
+      if (attempt >= 30 && !fs.existsSync(path.join(stateDir, `host-nginx-${installId}.working`))) {
+        throw new Error("درخواست دامنه به فرایند میزبان نرسید. برای ادامه روی همین فروشگاه، --docker --repair-domain را اجرا کن.")
       }
       await new Promise(resolve => setTimeout(resolve, 2000))
     }
-    throw new Error("Nginx میزبان پاسخ نداد. اجرای فرمان نصب را در ترمینال باز نگه دار.")
+    throw new Error("مهلت تنظیم DNS و HTTPS به پایان رسید. با --docker --repair-domain ادامه بده.")
   } finally {
     fs.rmSync(request, { force: true })
     fs.rmSync(result, { force: true })
+    fs.rmSync(path.join(stateDir, `host-nginx-${installId}.working`), { force: true })
   }
 }
 

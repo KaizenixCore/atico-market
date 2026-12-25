@@ -6,7 +6,7 @@ die() { printf '[atico] %s\n' "$*" >&2; exit 1; }
 action="${1:-install}"
 if (( $# )); then shift; fi
 case "$action" in
-  install|remove) ;;
+  install|remove|watch-domain) ;;
   *) die "روش اجرا: bash docker.sh install [--public] یا bash docker.sh remove [--plan | --cli]" ;;
 esac
 . deploy/docker-host.sh
@@ -18,6 +18,10 @@ host_nginx_bin=$(command -v nginx || true)
 if [[ -z "$host_nginx_bin" && -x /usr/sbin/nginx ]]; then host_nginx_bin=/usr/sbin/nginx; fi
 if [[ "${1:-}" == --public ]]; then
   shift
+  if [[ -z "${ATICO_ORIGIN_IP:-}" && -n "${SSH_CONNECTION:-}" ]]; then
+    read -r _ _ ATICO_ORIGIN_IP _ <<< "$SSH_CONNECTION"
+    export ATICO_ORIGIN_IP
+  fi
   if [[ -n "$host_nginx_bin" ]] && nginx_host_binds_public_port; then
     host_nginx=1
     export ATICO_HOST_NGINX_HTTPS=0
@@ -71,13 +75,36 @@ show_wizard() {
 }
 
 case "$action" in
+  watch-domain)
+    [[ $# == 1 && "$1" =~ ^[0-9a-f]{12,64}$ ]] || die "شناسهٔ کانتینر معتبر نیست."
+    nginx_host_watch "$1"
+    ;;
   install)
+    if [[ "${1:-}" == --repair-domain && $# == 1 ]]; then
+      command -v flock >/dev/null || die "ابزار flock لازم است."
+      exec 9>>.git/atico-domain.lock
+      flock -n 9 || die "فرایند دیگری در حال انتشار دامنه است."
+      nginx_host_repair
+      exit
+    fi
     (( $# == 0 )) || die "روش اجرا: bash docker.sh install [--public]"
     "${compose[@]}" up -d --build shop
     if (( host_nginx )); then
-      nginx_host_watch &
-      watcher_pid=$!
-      trap 'kill "$watcher_pid" 2>/dev/null || true' EXIT
+      cid=$("${compose[@]}" ps -q shop)
+      [[ "$cid" =~ ^[0-9a-f]{12,64}$ ]] || die "شناسهٔ کانتینر نصب پیدا نشد."
+      unit="atico-market-domain-${cid:0:12}"
+      if (( EUID == 0 )) && [[ -d /run/systemd/system ]] && command -v systemd-run >/dev/null &&
+         [[ "$(realpath "$PWD")" == /root/* ]]; then
+        if ! systemctl is-active --quiet "$unit"; then
+          systemd-run --quiet --collect --unit="$unit" --property=RuntimeMaxSec=24h \
+            --setenv="ATICO_HTTP_PORT=${ATICO_HTTP_PORT:-80}" --setenv="ATICO_PROXY_PORT=${ATICO_PROXY_PORT:-18080}" \
+            /bin/bash "$PWD/docker.sh" watch-domain "$cid" || die "راه‌اندازی سرویس انتشار دامنه ناموفق بود."
+        fi
+      else
+        nginx_host_watch "$cid" &
+        watcher_pid=$!
+        trap 'kill "$watcher_pid" 2>/dev/null || true' EXIT
+      fi
     fi
     "${compose[@]}" logs --follow --no-log-prefix shop | show_wizard
     ;;

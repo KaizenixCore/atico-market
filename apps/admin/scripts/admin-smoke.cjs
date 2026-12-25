@@ -23,7 +23,7 @@ const path = require("node:path")
 
 const DIST = path.join(__dirname, "..", "dist")
 const PORT = process.env.SMOKE_PORT || "3155"
-const BASE = `http://127.0.0.1:${PORT}`
+const BASE = `http://127.0.0.1:${PORT}/atico-secure-2026`
 // vite is hoisted to the monorepo root node_modules (npm workspaces)
 const VITE_BIN = path.join(path.dirname(require.resolve("vite/package.json")), "bin", "vite.js")
 
@@ -50,7 +50,7 @@ async function main() {
   check("dist/index.html exists", fs.existsSync(index), index)
 
   const html = fs.readFileSync(index, "utf8")
-  const jsMatch = html.match(/src="\/(assets\/[^"]+\.js)"/)
+  const jsMatch = html.match(/src="\/atico-secure-2026\/(assets\/[^"]+\.js)"/)
   check("index.html references a JS bundle", Boolean(jsMatch), jsMatch ? jsMatch[1] : "none")
   const asset = jsMatch ? jsMatch[1] : ""
   check(

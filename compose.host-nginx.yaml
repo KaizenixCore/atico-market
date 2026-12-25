@@ -1,6 +1,7 @@
 services:
   shop:
     environment:
+      ATICO_ORIGIN_IP: "${ATICO_ORIGIN_IP:-}"
       ATICO_DOCKER_PUBLIC: "1"
       ATICO_HOST_NGINX: "1"
       ATICO_HOST_NGINX_HTTPS: "${ATICO_HOST_NGINX_HTTPS:-0}"

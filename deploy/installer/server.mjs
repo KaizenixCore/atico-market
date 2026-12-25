@@ -192,6 +192,7 @@ const server = http.createServer(async (req, res) => {
       preparation: preparationStatus(),
       allowDomainSetup,
       publicDocker,
+      originIp: process.env.ATICO_ORIGIN_IP || "",
       container: process.env.ATICO_DOCKER === "1",
       managedDatabase: !!process.env.ATICO_PG_ADMIN_PASSWORD,
       sourceRoot: SOURCE_ROOT,
@@ -211,6 +212,30 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "POST" && new Set(["/api/check", "/api/test-db", "/api/install"]).has(url.pathname) && preparation.state !== "ready") {
     return json(res, 409, { ok: false, error: "ابتدا آماده‌سازی سیستم را کامل کن." })
+  }
+
+  if (publicDocker && req.method === "POST" && url.pathname === "/api/domain-dns") {
+    let body
+    try { body = await readBody(req) } catch { return json(res, 400, { error: "درخواست DNS نامعتبر است." }) }
+    if (!Array.isArray(body?.names) || !body.names.length || body.names.length > 2 ||
+        !body.names.every(n => typeof n === "string" && n.length <= 253) ||
+        (body.key !== undefined && (typeof body.key !== "string" || !/^[\x21-\x7e]{1,2048}$/.test(body.key)))) {
+      return json(res, 400, { error: "مشخصات دامنه یا کلید معتبر نیست." })
+    }
+    const child = spawn("python3", [path.join(SOURCE_ROOT, "deploy/domain-dns.py"), "wizard"],
+      {stdio: ["pipe", "pipe", "pipe"], timeout: 90000})
+    let output = "", diagnostic = ""
+    child.stdout.on("data", chunk => { output += chunk })
+    child.stderr.on("data", chunk => { diagnostic = (diagnostic + chunk).slice(-600) })
+    child.stdin.on("error", () => {})
+    const code = await new Promise(resolve => {
+      child.once("error", () => resolve(1))
+      child.once("close", resolve)
+      child.stdin.end(JSON.stringify(body))
+    })
+    if (code !== 0) return json(res, 400, {error: diagnostic.trim() || "بررسی DNS کامل نشد."})
+    try { return json(res, 200, JSON.parse(output)) }
+    catch { return json(res, 500, {error: "پاسخ DNS معتبر نیست."}) }
   }
 
   if (req.method === "POST" && url.pathname === "/api/check") {

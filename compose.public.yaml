@@ -1,6 +1,7 @@
 services:
   shop:
     environment:
+      ATICO_ORIGIN_IP: "${ATICO_ORIGIN_IP:-}"
       ATICO_DOCKER_PUBLIC: "1"
     ports:
       - "${ATICO_HTTP_PORT:-80}:80"

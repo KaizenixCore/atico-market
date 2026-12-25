@@ -43,7 +43,7 @@ const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.join("; ")
  * می‌کند، چون nginx پیشوند /atico-secure-2026 را strip کرده و به
  * vite preview پاس می‌دهد.
  */
-const DEV_ADMIN_BASE = "/atico-secure-2026/"
+const ADMIN_BASE = "/atico-secure-2026/"
 
 const SECURITY_HEADERS: Record<string, string> = {
   // سایت/پنل فقط روی HTTPS سرو می‌شود (nginx + Certbot، ریدایرکت 80→443).
@@ -122,7 +122,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
 
   return {
     plugins: [react(), tailwindcss()],
-    base: isDevServer ? DEV_ADMIN_BASE : "/",
+    base: ADMIN_BASE,
     server: {
       host: true,
       port: 3001,

@@ -29,16 +29,18 @@ nginx_host_publish() {
   local id="$1" site="$2" panel="$3" https="$4" email="$5"
   local http_port="${ATICO_HTTP_PORT:-80}" proxy_port="${ATICO_PROXY_PORT:-18080}"
   local config="/etc/nginx/conf.d/atico-market-docker-$id.conf"
-  local name host port route output
+  local name output created=0
   local domain_pattern='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
   [[ "$id" =~ ^[a-f0-9]{24}$ && "$site" =~ $domain_pattern && ${#site} -le 253 &&
      ( -z "$panel" || ( "$panel" =~ $domain_pattern && ${#panel} -le 253 ) ) &&
-     "$https" =~ ^[01]$ && "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+$ &&
+     "$https" =~ ^[01]$ && ( -z "$email" || "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ) &&
      "$http_port" =~ ^[0-9]{1,5}$ && "$proxy_port" =~ ^[0-9]{1,5}$ ]] || return 1
   local domains=("$site")
   if [[ -n "$panel" ]]; then domains+=("$panel"); fi
 
-  if [[ -e "$config" ]]; then
+  python3 deploy/domain-dns.py "${6:-watch}" "${domains[@]}" || return 1
+
+  if [[ -e "$config" || -L "$config" ]]; then
     [[ -f "$config" && ! -L "$config" && "$(head -n 1 "$config")" == "# Atico Market Docker host proxy: $id" ]] || return 1
   else
     {
@@ -66,13 +68,14 @@ server {
 CONFIG
       done
     } | docker_admin /bin/sh -c 'umask 022; set -C; cat > "$1"' atico-host-nginx "$config" || return 1
+    created=1
   fi
   if output=$(docker_admin "$host_nginx_bin" -t 2>&1) &&
      [[ "$output" != *"conflicting server name"* ]] && nginx_host_reload; then
     :
   else
     printf '%s\n' "$output" >&2
-    docker_admin unlink "$config"
+    if (( created )); then docker_admin unlink "$config"; fi
     return 1
   fi
   if [[ "$https" == 1 ]]; then
@@ -82,33 +85,54 @@ CONFIG
         docker_admin env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-remove certbot python3-certbot-nginx ||
         return 1
     fi
-    local cert_args=()
+    local cert_args=(--register-unsafely-without-email)
+    if [[ -n "$email" ]]; then cert_args=(--email "$email"); fi
     for name in "${domains[@]}"; do cert_args+=(-d "$name"); done
     docker_admin certbot --nginx "${cert_args[@]}" --non-interactive --agree-tos --redirect \
-      --email "$email" --cert-name "atico-market-docker-$id" || return 1
+      --keep-until-expiring --cert-name "atico-market-docker-$id" || return 1
   fi
-  local scheme=http
-  port="$http_port"
+  nginx_host_probe "$site" "$panel" "$https"
+}
+
+nginx_host_probe() {
+  local site="$1" panel="$2" https="$3" scheme=http port="${ATICO_HTTP_PORT:-80}"
+  local host route asset origin page
   if [[ "$https" == 1 ]]; then scheme=https; port=443; fi
-  for name in storefront panel; do
-    host="$site"; route=/ir
-    if [[ "$name" == panel ]]; then host="${panel:-$site}"; route=/atico-secure-2026/login; fi
-    curl -fsS --noproxy '*' --output /dev/null --max-time 12 --retry 4 --retry-all-errors \
-      --resolve "$host:$port:127.0.0.1" "$scheme://$host:$port$route" || return 1
+  for route in /ir /atico-secure-2026/login; do
+    host="$site"
+    if [[ "$route" != /ir ]]; then host="${panel:-$site}"; fi
+    local url="$scheme://$host:$port$route"
+    origin=$(curl -fsS --noproxy '*' --max-time 12 --retry 8 --retry-max-time 180 --retry-all-errors \
+      --resolve "$host:$port:127.0.0.1" "$url") || return 1
+    # An unrelated default site or an edge error page can also return HTTP 200.
+    asset=$(grep -oE '/(_next/static/[^" ]+|atico-secure-2026/assets/[^" ]+)\.js' <<< "$origin" | head -1) || true
+    if [[ -z "$asset" ]]; then printf 'پاسخ مبدا برای %s متعلق به فروشگاه نیست.\n' "$url" >&2; return 1; fi
+    page=$(curl -fsSL --noproxy '*' --proto-redir '=https' --max-redirs 4 --max-time 18 --retry 2 "$url") || return 1
+    if [[ "$page" != *"$asset"* ]]; then printf 'پاسخ عمومی %s با نسخهٔ روی مبدا هم‌خوان نیست.\n' "$url" >&2; return 1; fi
   done
 }
 
 nginx_host_watch() {
-  local request result id
+  local cid="$1" request result id output
   local fields=()
+  local run=("${docker_client[@]}" exec -i "$cid")
   while sleep 2; do
-    request=$("${compose[@]}" exec -T shop cat /home/node/shop/state/atico-market/host-nginx-request 2>/dev/null) || continue
+    [[ "$("${docker_client[@]}" inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" == true ]] || return 0
+    if "${run[@]}" test -f /home/node/shop/state/atico-market/container-ready; then return 0; fi
+    request=$("${run[@]}" cat /home/node/shop/state/atico-market/host-nginx-request 2>/dev/null) || continue
     mapfile -t fields <<< "$request"
     [[ ${#fields[@]} == 5 && "${fields[0]}" =~ ^[a-f0-9]{24}$ ]] || continue
     id="${fields[0]}"
-    if "${compose[@]}" exec -T shop test -f "/home/node/shop/state/atico-market/host-nginx-$id.result" 2>/dev/null; then continue; fi
-    if nginx_host_publish "${fields[@]}"; then result=ok; else result=failed; fi
-    printf '%s\n' "$result" | "${compose[@]}" exec -T shop sh -c 'cat > "$1.tmp" && mv -- "$1.tmp" "$1"' sh "/home/node/shop/state/atico-market/host-nginx-$id.result" || true
+    (
+      flock -n 9 || exit 0
+      local base="/home/node/shop/state/atico-market/host-nginx-$id"
+      if "${run[@]}" test -f "$base.result"; then exit 0; fi
+      "${run[@]}" touch "$base.working" || exit 1
+      if output=$(nginx_host_publish "${fields[@]}" 2>&1); then result=ok
+      else result=$(printf 'failed\n%s' "${output: -1200}"); fi
+      printf '%s\n' "$output" >&2
+      printf '%s\n' "$result" | "${run[@]}" sh -ec 'cat > "$1.tmp" && mv -- "$1.tmp" "$1"' sh "$base.result"
+    ) 9>>.git/atico-domain.lock || return 1
   done
 }
 
@@ -132,4 +156,44 @@ nginx_host_remove() {
   if docker_admin test -f "/etc/letsencrypt/renewal/atico-market-docker-$id.conf"; then
     docker_admin certbot delete --non-interactive --cert-name "atico-market-docker-$id"
   fi
+}
+
+nginx_host_repair() {
+  local data binding site panel scheme=http pending=0
+  local fields=()
+  # Read the actual published port, including deployments with a custom mapping.
+  binding=$("${compose[@]}" port shop 80) || die "کانتینر نصب فعلی باید در حال اجرا باشد."
+  [[ "$binding" =~ ^127\.0\.0\.1:([0-9]+)$ ]] || die "پراکسی محلی کانتینر پیدا نشد."
+  local ATICO_PROXY_PORT="${BASH_REMATCH[1]}"
+  local exec_shop=("${compose[@]}" exec -T shop)
+  if "${exec_shop[@]}" test -f /home/node/shop/state/atico-market/host-nginx-request; then
+    die "درخواست فعال دامنه هنوز در حال پردازش است. پس از پایان آن بازیابی را اجرا کن."
+  fi
+  data=$("${exec_shop[@]}" node --input-type=module - describe < deploy/domain-recovery.mjs) ||
+    die "بازیابی به نصب موجود با تنظیمات دامنه نیاز دارد."
+  mapfile -t fields <<< "$data"
+  [[ ${#fields[@]} == 4 ]] || die "مشخصات دامنهٔ ذخیره‌شده خوانده نشد."
+  site="${fields[1]}"
+  panel="${fields[2]}"
+  [[ "${fields[3]}" == 0 ]] || scheme=https
+  if ! "${exec_shop[@]}" test -f /home/node/shop/state/atico-market/container-ready; then pending=1; fi
+  if (( pending )); then
+    # A previous reboot may have stopped the three services after a failed install.
+    "${exec_shop[@]}" bash -ec '
+      cd "$XDG_DATA_HOME/atico-market/source"
+      test -s "$XDG_STATE_HOME/atico-market/db/PG_VERSION"
+      bash install.sh --prepare-web --local 3>/dev/null
+      bash deploy/start-services.sh
+      if ! curl --noproxy "*" -fsS -o /dev/null -H "Host: $1" http://127.0.0.1/health; then
+        sudo -n nginx -t && sudo -n nginx
+      fi' -- "$site"
+  fi
+  "${exec_shop[@]}" node --input-type=module - assets < deploy/domain-recovery.mjs
+  nginx_host_publish "${fields[@]}" "" repair || die "انتشار دامنه کامل نشد. پس از رفع خطای بالا همین فرمان را تکرار کن."
+  if (( pending )); then
+    "${exec_shop[@]}" node --input-type=module - complete < deploy/domain-recovery.mjs
+    "${compose[@]}" restart shop
+    nginx_host_probe "$site" "$panel" "${fields[3]}" || die "سرویس‌ها پس از راه‌اندازی دوباره هنوز پاسخ تأییدشده ندادند."
+  fi
+  printf 'ویترین: %s://%s/ir\nپنل: %s://%s/atico-secure-2026/login\n' "$scheme" "$site" "$scheme" "${panel:-$site}"
 }
