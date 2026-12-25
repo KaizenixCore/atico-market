@@ -50,6 +50,7 @@ export const DEFAULTS = {
   adminEmail: "admin@atico.com",
   adminPass: "",
   domain: "",
+  adminDomain: "",
   https: false,
   storeName: "آتیکو مارکت",
 }
@@ -74,6 +75,8 @@ export function normalizeConfig(raw = {}) {
     Object.assign(cfg,{dbHost:"127.0.0.1",dbPort:DEFAULTS.dbPort,dbSuperUser:"postgres",dbSuperPass:process.env.ATICO_PG_ADMIN_PASSWORD})
   }
   cfg.domain = String(cfg.domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+  cfg.adminDomain = String(cfg.adminDomain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+  if (cfg.adminDomain === cfg.domain) cfg.adminDomain = ""
   cfg.https = cfg.https === true || cfg.https === "true" || cfg.https === "on"
   cfg.storeName = String(cfg.storeName ?? DEFAULTS.storeName).trim()
   if (container) {
@@ -87,7 +90,7 @@ export function normalizeConfig(raw = {}) {
     const scheme = cfg.https ? "https" : "http"
     cfg.siteUrl = `${scheme}://${cfg.domain}`
     cfg.backendUrl = cfg.siteUrl
-    cfg.adminUrl = `${cfg.siteUrl}/atico-secure-2026`
+    cfg.adminUrl = `${scheme}://${cfg.adminDomain || cfg.domain}/atico-secure-2026`
   }
   if (!cfg.dbPass) cfg.dbPass = rndHex(20)
   cfg.siteOrigin = originOf(cfg.siteUrl)
@@ -113,6 +116,7 @@ function validateConfig(cfg) {
   const identifier = /^[a-z_][a-z0-9_]{0,62}$/i
   const hostRe = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i
   if (cfg.domain && !(hostRe.test(cfg.domain) || /^(\d{1,3}\.){3}\d{1,3}$/.test(cfg.domain))) throw new Error("دامنهٔ فروشگاه نامعتبر است؛ مثلاً arman.atico.com")
+  if (cfg.adminDomain && (!cfg.domain || !hostRe.test(cfg.adminDomain))) throw new Error("برای پنل مدیریت، یک دامنه یا زیردامنهٔ معتبر وارد کن")
   if (typeof cfg.storeName !== "string" || cfg.storeName.length < 2 || cfg.storeName.length > 80 || /[\0\r\n]/.test(cfg.storeName)) throw new Error("نام فروشگاه باید بین ۲ تا ۸۰ نویسه و بدون نویسهٔ کنترلی باشد")
   if (!identifier.test(String(cfg.dbName)) || !identifier.test(String(cfg.dbUser)) || !identifier.test(String(cfg.dbSuperUser))) {
     throw new Error("نام دیتابیس و کاربر باید فقط حروف لاتین، عدد و زیرخط داشته باشد")
@@ -385,7 +389,7 @@ export async function install(cfgRaw, hooks = {}) {
       if (keyResult.code !== 0) throw new Error("ساخت کلید عمومی فروشگاه ناموفق بود")
       const jwt = rndHex(32), cookie = rndHex(32), mfa = rndHex(32), reval = rndHex(32)
       const dbUrl = `postgres://${encodeURIComponent(cfg.dbUser)}:${encodeURIComponent(cfg.dbPass)}@${cfg.dbHost}:${cfg.dbPort}/${encodeURIComponent(cfg.dbName)}`
-      const storeCors = [cfg.siteOrigin, "http://localhost:" + cfg.storefrontPort, "http://127.0.0.1:" + cfg.storefrontPort].join(",")
+      const storeCors = [cfg.siteOrigin, ...(cfg.adminDomain ? [cfg.adminOrigin] : []), "http://localhost:" + cfg.storefrontPort, "http://127.0.0.1:" + cfg.storefrontPort].join(",")
       const adminCors = [cfg.adminOrigin, "http://localhost:" + cfg.adminPort, "http://127.0.0.1:" + cfg.adminPort].join(",")
       const authCors = [cfg.siteOrigin, cfg.adminOrigin, "http://localhost:" + cfg.storefrontPort, "http://127.0.0.1:" + cfg.storefrontPort, "http://localhost:" + cfg.adminPort, "http://127.0.0.1:" + cfg.adminPort].join(",")
 
@@ -461,6 +465,7 @@ export async function install(cfgRaw, hooks = {}) {
         urls: { site: cfg.siteUrl, backend: cfg.backendUrl, admin: cfg.adminUrl },
         seed: cfg.seed,
         domain: cfg.domain || null,
+        adminDomain: cfg.adminDomain || null,
         https: !!cfg.https,
         storeName: cfg.storeName,
       }
@@ -534,7 +539,49 @@ export async function install(cfgRaw, hooks = {}) {
         "proxy_set_header Upgrade $http_upgrade;",
         'proxy_set_header Connection "upgrade";',
       ].join("\n        ")
-      const conf = `# Managed by Atico Market installer\n# Installation: ${installId}\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ${cfg.domain};\n    client_max_body_size 100m;\n\n    location = /atico-secure-2026 { return 301 /atico-secure-2026/; }\n    location /atico-secure-2026/ {\n        proxy_pass http://127.0.0.1:${cfg.adminPort};\n        ${proxyHeaders}\n    }\n    location ~ ^/(store|admin|auth|payment|torob_api|static|uploads)/ {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location = /health {\n        proxy_pass http://127.0.0.1:${cfg.backendPort};\n        ${proxyHeaders}\n    }\n    location / {\n        proxy_pass http://127.0.0.1:${cfg.storefrontPort};\n        ${proxyHeaders}\n    }\n}\n`
+      const panelPath = "/atico-secure-2026"
+      const panelRoutes = `    location = ${panelPath} { return 301 ${panelPath}/; }
+    location ${panelPath}/ {
+        proxy_pass http://127.0.0.1:${cfg.adminPort};
+        ${proxyHeaders}
+    }`
+      let conf = `# Managed by Atico Market installer
+# Installation: ${installId}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${cfg.domain};
+    client_max_body_size 100m;
+
+${cfg.adminDomain ? `    location = ${panelPath} { return 404; }
+    location ${panelPath}/ { return 404; }` : panelRoutes}
+    location ~ ^/(store|admin|auth|payment|torob_api|static|uploads)/ {
+        proxy_pass http://127.0.0.1:${cfg.backendPort};
+        ${proxyHeaders}
+    }
+    location = /health {
+        proxy_pass http://127.0.0.1:${cfg.backendPort};
+        ${proxyHeaders}
+    }
+    location / {
+        proxy_pass http://127.0.0.1:${cfg.storefrontPort};
+        ${proxyHeaders}
+    }
+}
+`
+      if (cfg.adminDomain) {
+        conf += `server {
+    listen 80;
+    listen [::]:80;
+    server_name ${cfg.adminDomain};
+    absolute_redirect off;
+
+    location = / { return 302 ${panelPath}/; }
+${panelRoutes}
+    location / { return 404; }
+}
+`
+      }
       // Create a new config exclusively, keeping any existing virtual host intact.
       const cp = await priv("/bin/sh", ["-c", 'umask 022; set -C; cat > "$1"', "atico-nginx", confPath], { input: conf })
       if (cp.code !== 0) throw new Error("نوشتن تنظیمات وب‌سرور ناموفق بود: " + (cp.stderr || cp.stdout).slice(-300))
@@ -547,7 +594,8 @@ export async function install(cfgRaw, hooks = {}) {
       if (rel.code !== 0) throw new Error("اجرای وب‌سرور ناموفق بود: " + (rel.stderr || rel.stdout).slice(-300))
       emitLog(hooks, `reverse proxy configured for ${cfg.domain}`)
       if (cfg.https) {
-        const cb = await priv(binPath("certbot"), ["--nginx", "-d", cfg.domain, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", `atico-market-${installId}`])
+        const names = cfg.adminDomain ? ["-d", cfg.domain, "-d", cfg.adminDomain] : ["-d", cfg.domain]
+        const cb = await priv(binPath("certbot"), ["--nginx", ...names, "--non-interactive", "--agree-tos", "--redirect", "-m", cfg.adminEmail, "--cert-name", `atico-market-${installId}`])
         if (cb.code !== 0) throw new Error("گرفتن گواهی HTTPS ناموفق بود. مطمئن شو دامنه به IP همین سرور وصل است و پورت ۸۰ باز است؛ یا گزینهٔ HTTPS را خاموش کن. " + (cb.stderr || cb.stdout).slice(-300))
         emitLog(hooks, `HTTPS certificate installed for ${cfg.domain}`)
       }
@@ -574,10 +622,11 @@ export async function install(cfgRaw, hooks = {}) {
       const ac = await fetchWithRetry(`http://127.0.0.1:${cfg.adminPort}/atico-secure-2026/login`, 30)
       if (!ac) throw new Error("admin not ready")
       if (cfg.domain) {
-        const scheme = cfg.https ? "https" : "http"
         const port = cfg.https ? 443 : 80
-        const probed = spawnSync("curl", ["-fsS", "--output", "/dev/null", "-m", "12", "--resolve", `${cfg.domain}:${port}:127.0.0.1`, `${scheme}://${cfg.domain}/ir`], { encoding: "utf8" })
-        if (probed.status !== 0) throw new Error("فروشگاه روی دامنه پاسخ نداد؛ DNS و تنظیمات وب‌سرور را بررسی کن. " + (probed.error?.message || probed.stderr || "").slice(0, 200))
+        for (const [host, url] of [[cfg.domain, `${cfg.siteUrl}/ir`], [cfg.adminDomain || cfg.domain, `${cfg.adminUrl}/login`]]) {
+          const probed = spawnSync("curl", ["-fsS", "--noproxy", "*", "--output", "/dev/null", "-m", "12", "--resolve", `${host}:${port}:127.0.0.1`, url], { encoding: "utf8" })
+          if (probed.status !== 0) throw new Error(`آدرس ${url} پاسخ نداد. ` + (probed.error?.message || probed.stderr || "").slice(0, 200))
+        }
       }
       return { ok: true }
     })

@@ -118,7 +118,7 @@ const siteUrlOf = (c) => {
   return String(c.siteUrl || "").replace(/\/+$/, "")
 }
 const adminUrlOf = (c) => {
-  const d = cleanDomain(c.domain)
+  const d = cleanDomain(c.adminDomain || c.domain)
   if (d) return `${c.https ? "https" : "http"}://${d}/atico-secure-2026`
   return String(c.adminUrl || "").replace(/\/+$/, "")
 }
@@ -133,6 +133,10 @@ function validateCfg(c) {
   else if (pw.length > 128) e.adminPass = "رمز نباید بیشتر از ۱۲۸ نویسه باشد"
   const d = cleanDomain(c.domain)
   if (c.domain && c.domain.length > 0 && !isValidHost(d)) e.domain = "دامنه معتبر وارد کن؛ مثلاً arman.atico.com"
+  const adminDomain = cleanDomain(c.adminDomain)
+  if (adminDomain && (!d || !isValidHost(adminDomain) || /^(\d{1,3}\.){3}\d{1,3}$/.test(adminDomain))) {
+    e.adminDomain = "دامنهٔ پنل مدیریت را به شکل panel.example.com وارد کن"
+  }
   if (!d) {
     for (const [k, label] of [["siteUrl", "آدرس فروشگاه"], ["backendUrl", "آدرس API"], ["adminUrl", "آدرس پنل"]]) {
       if (!/^https?:\/\/[^\s\\$#]+$/i.test(String(c[k] || ""))) e[k] = `${label} باید با http:// یا https:// شروع شود`
@@ -185,7 +189,7 @@ function Welcome({ info, error, onStart, withDomain, setWithDomain }) {
           <div className="eyebrow"><IconBag size={18} /> راه‌اندازی فروشگاه</div>
           <h1 className="title" id="welcome-title">فروشگاه خودت،<br />روی <em>سرور خودت.</em></h1>
           <p className="lead">از همین صفحه، وابستگی‌های سیستم را آماده کن و ویترین و پنل مدیریت فارسی فروشگاه را راه بینداز.</p>
-          {info?.allowDomainSetup && info.preparation.state !== "ready" ? (
+          {info?.allowDomainSetup && !info.publicDocker && info.preparation.state !== "ready" ? (
             <label className="check-line prepare-option">
               <input type="checkbox" checked={withDomain} onChange={event => setWithDomain(event.target.checked)} />
               آماده‌سازی دامنه و HTTPS
@@ -260,6 +264,12 @@ function Wizard() {
       .catch((e) => setMsg({ type: "err", text: e.message }))
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    if (!info?.publicDocker || !info.domain?.available) return
+    setUseDomain(true)
+    setConfig(current => current && ({ ...current, https: info.domain.https }))
+  }, [info?.publicDocker, info?.domain?.available, info?.domain?.https])
 
   useEffect(() => {
     if (screen !== "prepare" || preparation.state !== "running") return
@@ -527,7 +537,7 @@ function Wizard() {
 
           <div className="section-title" style={{ marginTop: 22 }}><IconGlobe size={17} /> آدرس فروشگاه</div>
           <div className="seg" role="group" aria-label="آدرس فروشگاه">
-            <button type="button" aria-pressed={!useDomain} className={!useDomain ? "on" : ""} onClick={() => { setUseDomain(false); setConfig(c => ({ ...c, domain: "", https: false })) }}>نصب محلی</button>
+            <button type="button" aria-pressed={!useDomain} className={!useDomain ? "on" : ""} onClick={() => { setUseDomain(false); setConfig(c => ({ ...c, domain: "", adminDomain: "", https: false })) }}>نصب محلی</button>
             {info?.domain?.available ? <button type="button" aria-pressed={useDomain} className={useDomain ? "on" : ""} onClick={() => { setUseDomain(true); setField("https", !!info.domain.https) }}>دامنهٔ اختصاصی</button> : null}
           </div>
           {useDomain ? (
@@ -536,6 +546,14 @@ function Wizard() {
                 <input type="text" dir="ltr" placeholder="arman.atico.com" value={config.domain || ""}
                   onChange={(e) => setField("domain", cleanDomain(e.target.value))} onBlur={() => touch("domain")} />
               </Field>
+              <Field label="زیردامنهٔ پنل مدیریت (اختیاری)" icon={<IconGlobe className="ic" />} error={shownErr("adminDomain")} full>
+                <input type="text" dir="ltr" placeholder="panel.example.com" value={config.adminDomain || ""}
+                  onChange={(e) => setField("adminDomain", cleanDomain(e.target.value))} onBlur={() => touch("adminDomain")} />
+              </Field>
+              {config.domain ? <div className="seg-sub full">
+                ویترین <span className="ltr" dir="ltr">{siteUrlOf(config)}</span>
+                <br />پنل مدیریت <span className="ltr" dir="ltr">{adminUrlOf(config)}</span>
+              </div> : null}
               {info?.domain?.https ? (
                 <label className="check-line">
                   <input type="checkbox" checked={!!config.https} onChange={(e) => setField("https", e.target.checked)} />
@@ -543,11 +561,17 @@ function Wizard() {
                 </label>
               ) : <p className="seg-sub">برای فعال‌کردن HTTPS، Certbot و افزونهٔ nginx باید نصب باشند.</p>}
               <div className="seg-sub">
-                رکورد DNS دامنه باید به IP همین سرور اشاره کند. برای HTTPS، پورت‌های ۸۰ و ۴۴۳ را در دسترس بگذار.
+                رکورد DNS هر دامنه باید به IP همین سرور اشاره کند. برای HTTPS، پورت‌های ۸۰ و ۴۴۳ را در دسترس بگذار.
               </div>
             </div>
           ) : (
-            <div className="seg-sub">فروشگاه از همین دستگاه یا از طریق تونل SSH در دسترس خواهد بود.</div>
+            <div className="seg-sub">
+              {info?.container && !info.publicDocker
+                ? <>برای فعال شدن فرم دامنه، فرمان نصب Docker را با <code>--public</code> اجرا کن.</>
+                : !info?.domain?.available && info?.domain?.reason
+                  ? info.domain.reason
+                  : "فروشگاه از همین دستگاه یا از طریق تونل SSH در دسترس خواهد بود."}
+            </div>
           )}
 
           {!info?.container ? <>

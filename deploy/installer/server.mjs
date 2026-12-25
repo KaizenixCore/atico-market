@@ -38,6 +38,7 @@ const removalAssets = removalMode ? new Map(
 ) : null
 let removal = { running: false, steps: {}, result: null }
 const webSetup = process.env.ATICO_WEB_SETUP === "1"
+const publicDocker = process.env.ATICO_DOCKER_PUBLIC === "1"
 const allowDomainSetup = webSetup && process.env.ATICO_WEB_LOCAL !== "1" && process.env.ATICO_SETUP_SUDO === "1"
 let preparation = { state: webSetup ? "idle" : "ready", log: [] }
 
@@ -190,6 +191,7 @@ const server = http.createServer(async (req, res) => {
       domain: preparation.state === "ready" ? domainSupport() : { available: false, https: false },
       preparation: preparationStatus(),
       allowDomainSetup,
+      publicDocker,
       container: process.env.ATICO_DOCKER === "1",
       managedDatabase: !!process.env.ATICO_PG_ADMIN_PASSWORD,
       sourceRoot: SOURCE_ROOT,
@@ -203,7 +205,7 @@ const server = http.createServer(async (req, res) => {
     let body
     try { body = await readBody(req) } catch { return json(res, 400, { ok: false, error: "درخواست آماده‌سازی نامعتبر است" }) }
     if (!webSetup || preparation.state === "ready" || preparation.state === "running") return json(res, 200, preparation)
-    prepareSystem(allowDomainSetup && body?.domain === true)
+    prepareSystem(allowDomainSetup && (publicDocker || body?.domain === true))
     return json(res, 202, preparation)
   }
 

@@ -48,19 +48,23 @@ async function verifyServices() {
 }
 
 await wizard(() => docker("compose", "logs", "--no-log-prefix", "shop"))
-await api("prepare", { domain: publicMode })
+await api("prepare", {})
 await until("PostgreSQL", async () => {
   const info = await api("prepare")
   if (info.state === "failed") throw new Error(info.log.join("\n"))
   return info.state === "ready"
 }, 120_000)
 
-const { defaults } = await api("info")
+const { defaults, domain, publicDocker } = await api("info")
+assert.equal(publicDocker, publicMode)
+assert.equal(domain.available, publicMode)
 const adminEmail = "smoke@example.test"
 const adminPass = randomBytes(22).toString("hex")
 const config = { ...defaults, adminEmail, adminPass }
-if (publicMode) Object.assign(config, { domain: "atico.test", https: false })
-assert.equal((await api("check", config)).ok, true)
+if (publicMode) Object.assign(config, { domain: "shop.atico.test", adminDomain: "panel.atico.test", https: false })
+const preflight = await api("check", config)
+assert.equal(preflight.ok, true, JSON.stringify(preflight.errors))
+if (publicMode) assert.equal(preflight.cfg.adminUrl, "http://panel.atico.test/atico-secure-2026")
 await api("install", config)
 await until("production build and catalog verification", async () => {
   const progress = await api("progress")
@@ -91,15 +95,35 @@ if (publicMode) {
 }
 
 async function verifyDomain() {
-  for (const route of ["/ir", "/health", "/atico-secure-2026/login"]) {
-    await until("public HTTP routing " + route, async () => {
-      try {
-        return (await fetch("http://127.0.0.1:" + (process.env.ATICO_HTTP_PORT || "80") + route, {
-          headers: { Host: "atico.test" }, signal: AbortSignal.timeout(5000),
-        })).ok
-      } catch { return false }
+  const address = "http://127.0.0.1:" + (process.env.ATICO_HTTP_PORT || "80")
+  async function request(host, route, options = {}) {
+    return fetch(address + route, {
+      ...options,
+      headers: { Host: host, ...options.headers },
+      signal: AbortSignal.timeout(5000),
     })
   }
+  for (const [host, route] of [
+    ["shop.atico.test", "/ir"],
+    ["shop.atico.test", "/health"],
+    ["panel.atico.test", "/atico-secure-2026/login"],
+  ]) {
+    await until(`public HTTP routing ${host}${route}`, async () => {
+      try { return (await request(host, route)).ok }
+      catch { return false }
+    })
+  }
+  const redirect = await request("panel.atico.test", "/", { redirect: "manual" })
+  assert.equal(redirect.headers.get("location"), "/atico-secure-2026/")
+  assert.equal((await request("shop.atico.test", "/atico-secure-2026/login")).status, 404)
+  const login = await request("shop.atico.test", "/auth/user/emailpass", {
+    method: "POST",
+    headers: { Origin: "http://panel.atico.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: adminEmail, password: adminPass }),
+  })
+  assert.equal(login.headers.get("access-control-allow-origin"), "http://panel.atico.test")
+  assert.ok(login.ok)
+  assert.ok((await login.json()).token)
 }
 
 function verifyVolumesRemoved() {

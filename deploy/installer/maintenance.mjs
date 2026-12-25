@@ -45,7 +45,7 @@ export function findInstallation(dir) {
       decodeURIComponent(url.username) !== state.dbUser || decodeURIComponent(url.pathname.slice(1)) !== state.dbName) {
     throw new Error("مشخصات دیتابیس با پروندهٔ نصب مطابقت ندارد.")
   }
-  if (state.domain && !hostname.test(state.domain)) throw new Error("دامنهٔ ثبت‌شده نامعتبر است.")
+  if ([state.domain, state.adminDomain].some(name => name && !hostname.test(name))) throw new Error("دامنهٔ ثبت‌شده نامعتبر است.")
   return { root, state, url }
 }
 
