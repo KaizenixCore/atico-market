@@ -249,7 +249,7 @@ uninstall_all() {
       done
     } | awk 'NF' | sort -u)
     mapfile -t networks < <({
-      "${docker_bin[@]}" network ls -q --filter label=com.docker.compose.project=atico-market 2>/dev/null || true
+      "${docker_bin[@]}" network ls --format '{{.Id}}' --filter label=com.docker.compose.project=atico-market 2>/dev/null || true
       "${docker_bin[@]}" network inspect atico-market_default --format '{{.Id}}' 2>/dev/null || true
     } | awk 'NF' | sort -u)
     mapfile -t images < <("${docker_bin[@]}" images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |
