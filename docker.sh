@@ -21,12 +21,19 @@ show_wizard() {
   fi
   while IFS= read -r line; do
     printf '%s\n' "$line"
-    if [[ "$line" == '[installer] wizard at http://127.0.0.1:8787/#'* ]]; then
+    if [[ "$line" =~ ^\[installer\]\ wizard\ at\ http://127\.0\.0\.1:8787/\#([a-f0-9]{64})$ ]]; then
       url="${line#\[installer\] wizard at }"
-      if [[ "$(uname -s)" == Darwin ]]; then open "$url" >/dev/null 2>&1 || true
-      elif [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v wslview >/dev/null; then wslview "$url" >/dev/null 2>&1 || true
-      elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v xdg-open >/dev/null; then xdg-open "$url" >/dev/null 2>&1 || true
-      fi
+      case "$OSTYPE" in
+        darwin*) open "$url" >/dev/null 2>&1 || true ;;
+        msys*|cygwin*) powershell.exe -NoProfile -Command "Start-Process '$url'" >/dev/null 2>&1 || true ;;
+        *)
+          if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+            wslview "$url" >/dev/null 2>&1 ||
+              powershell.exe -NoProfile -Command "Start-Process '$url'" >/dev/null 2>&1 || true
+          elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+            xdg-open "$url" >/dev/null 2>&1 || gio open "$url" >/dev/null 2>&1 || true
+          fi ;;
+      esac
     fi
   done
 }

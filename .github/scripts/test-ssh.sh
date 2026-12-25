@@ -13,8 +13,9 @@ DOCKERFILE
 docker build -q -t atico-ssh-test "$fixture"
 docker run -d --name "$container" -p 127.0.0.1::22 \
   --mount "type=bind,source=$PWD,target=/source,readonly" \
-  --mount "type=bind,source=$fixture/id_ed25519.pub,target=/root/.ssh/authorized_keys,readonly" \
+  --mount "type=bind,source=$fixture/id_ed25519.pub,target=/tmp/atico-ci.pub,readonly" \
   atico-ssh-test bash -euc '
+    install -m 0600 /tmp/atico-ci.pub /root/.ssh/authorized_keys
     node /source/deploy/installer/server.mjs > /tmp/atico-installer.log 2>&1 &
     exec /usr/sbin/sshd -De -o PermitRootLogin=prohibit-password \
       -o "ForceCommand=cat /tmp/atico-installer.log; sleep 6"
