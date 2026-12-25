@@ -4,6 +4,66 @@ umask 077
 
 die() { printf '[atico] %s\n' "$*" >&2; exit 1; }
 
+open_local_browser() {
+  local url="$1"
+  [[ "${ATICO_NO_BROWSER:-}" != 1 ]] || return 0
+  case "${OSTYPE:-}" in
+    darwin*) open "$url" >/dev/null 2>&1 && return ;;
+    msys*|cygwin*)
+      powershell.exe -NoProfile -Command "Start-Process '$url'" >/dev/null 2>&1 && return ;;
+    *)
+      if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+        if command -v wslview >/dev/null && wslview "$url" >/dev/null 2>&1; then return; fi
+        if powershell.exe -NoProfile -Command "Start-Process '$url'" >/dev/null 2>&1; then return; fi
+      elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+        if xdg-open "$url" >/dev/null 2>&1 || gio open "$url" >/dev/null 2>&1; then return; fi
+      fi ;;
+  esac
+  printf '%s\n' '[atico] لینک کامل بالا را در مرورگر همین کامپیوتر باز کن.'
+}
+
+bootstrap_ssh() {
+  local server="${1:-}" line token url opened="" attempt
+  [[ "$server" =~ ^([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.:-]*$ ]] ||
+    die "نشانی SSH را وارد کن. نمونه: --ssh root@server"
+  shift
+  [[ $# == 0 || ( $# == 1 && "$1" == --public ) ]] ||
+    die "روش اجرا: --ssh USER@SERVER [--public]"
+  [[ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]] ||
+    die "از نشست SSH خارج شو و این فرمان را در ترمینال کامپیوتر خودت اجرا کن."
+  command -v ssh >/dev/null || die "برای اتصال به سرور، OpenSSH Client لازم است."
+
+  local remote='installer=$(curl -fsSL https://raw.githubusercontent.com/KaizenixCore/atico-market/main/bootstrap.sh) && ATICO_SSH_LAUNCHER=1 bash -c "$installer" -- --docker'
+  if [[ "${1:-}" == --public ]]; then remote+=' --public'; fi
+  ssh -t -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+    -L 127.0.0.1:8787:127.0.0.1:8787 -L 127.0.0.1:8000:127.0.0.1:8000 \
+    -L 127.0.0.1:9000:127.0.0.1:9000 -L 127.0.0.1:3001:127.0.0.1:3001 \
+    -- "$server" "$remote" | while IFS= read -r line; do
+      line="${line%$'\r'}"
+      printf '%s\n' "$line"
+      if [[ "$line" =~ ^\[installer\]\ wizard\ at\ http://127\.0\.0\.1:8787/\#([a-f0-9]{64})$ ]]; then
+        token="${BASH_REMATCH[1]}"
+        [[ "$token" != "$opened" ]] || continue
+        for (( attempt=0; attempt<5; attempt++ )); do
+          if curl -fsS --noproxy '*' --max-time 2 -o /dev/null \
+            -H "X-Atico-Session: $token" http://127.0.0.1:8787/api/info 2>/dev/null; then
+            opened="$token"
+            url="http://127.0.0.1:8787/#$token"
+            open_local_browser "$url"
+            break
+          fi
+          sleep 1
+        done
+      fi
+    done
+}
+
+if [[ "${1:-}" == --ssh ]]; then
+  shift
+  bootstrap_ssh "$@"
+  exit
+fi
+
 bootstrap_user() {
   docker=0
   if [[ "${1:-}" == --docker ]]; then

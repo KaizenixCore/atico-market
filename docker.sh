@@ -35,8 +35,8 @@ case "$action" in
   install)
     (( $# == 0 )) || die "روش اجرا: bash docker.sh install [--public]"
     "${compose[@]}" up -d --build shop
-    if [[ -n "${SSH_CONNECTION:-}" ]]; then
-      printf '%s\n' '[atico] برای نصاب و پیش‌نمایش، پورت‌های 8787، 8000، 9000 و 3001 را از طریق SSH منتقل کن.'
+    if [[ -n "${SSH_CONNECTION:-}" && "${ATICO_SSH_LAUNCHER:-}" != 1 ]]; then
+      printf '%s\n' '[atico] برای باز شدن خودکار مرورگر، فرمان bootstrap را روی کامپیوتر خودت با --ssh USER@SERVER اجرا کن.'
     fi
     "${compose[@]}" logs --follow --no-log-prefix shop | show_wizard
     ;;

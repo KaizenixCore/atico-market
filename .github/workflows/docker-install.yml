@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - .github/workflows/docker-install.yml
+      - .github/scripts/test-ssh.sh
       - bootstrap.sh
       - Dockerfile
       - compose*.yaml
@@ -17,6 +18,12 @@ on:
 permissions:
   contents: read
 jobs:
+  ssh-launcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/scripts/test-ssh.sh
   ubuntu-prerequisites:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
